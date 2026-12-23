@@ -113,6 +113,32 @@ func AgentPreset(role, name string) (AgentConfig, bool) {
 	return p, true
 }
 
+// PlanAgentAsBuilder converts a plan-writing agent (Planner/Architect) into one
+// that can run the Builder step. Those agents end with '| tee {filename}', which
+// would overwrite the plan with the Builder's output, so the redirect is removed
+// and everything else (model, flags, wrappers) is kept. If {filename} is still
+// used some other way, the agent may write to the plan: the CLI's own Builder
+// preset is used instead, and ok=false when there is none.
+func PlanAgentAsBuilder(ac AgentConfig) (AgentConfig, bool) {
+	if ac.Cmd == "" {
+		return AgentConfig{}, false
+	}
+	n := len(ac.Args)
+	args := ac.Args
+	switch {
+	case n >= 3 && args[n-3] == "|" && args[n-2] == "tee":
+		args = args[:n-3]
+	case n >= 4 && args[n-4] == "|" && args[n-3] == "tee" && (args[n-2] == "-a" || args[n-2] == "--append"):
+		args = args[:n-4]
+	}
+	if argsHaveFilename(args) {
+		return AgentPreset("builder", filepath.Base(ac.Cmd))
+	}
+	ac.Args = append([]string(nil), args...)
+	ac.Fallbacks = nil
+	return ac, true
+}
+
 // MatchAgentPreset은 ac와 Cmd·Args·UsePty·PromptInput까지 모두 일치하는 프리셋
 // 이름을 반환한다(Name은 무시 — 표시 이름만 다른 설정은 같은 프리셋으로 본다).
 // 일치하는 프리셋이 없으면 ""(사용자 설정).

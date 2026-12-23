@@ -14,6 +14,11 @@ package workflow
 // This keeps transient congestion from hardening the whole work unit onto
 // a fallback model.
 
+// TakeoverIndex marks a role handed to the Planner's agent by the user's choice
+// (the takeover button of a usage-limit pause). It is not a position in
+// fallbacks, so editing that list never changes what it means.
+const TakeoverIndex = -1
+
 // FallbackReason is the switch reason (the "reason" value of the event
 // payload).
 type FallbackReason string
@@ -45,6 +50,9 @@ func (f *AgentFallback) BeginStage(role string) {
 // When no candidate is left, the state is unchanged and ok=false is
 // returned. On a usage limit, Sticky moves to the same position too.
 func (f *AgentFallback) Advance(role string, reason FallbackReason, count int) (int, bool) {
+	if f.Current[role] == TakeoverIndex {
+		return 0, false // chosen after the candidates were used up
+	}
 	next := f.Current[role] + 1
 	if next >= count {
 		return 0, false
@@ -54,6 +62,12 @@ func (f *AgentFallback) Advance(role string, reason FallbackReason, count int) (
 		f.set(&f.Sticky, role, next)
 	}
 	return next, true
+}
+
+// TakeOver hands the role to the Planner's agent until the work unit ends.
+func (f *AgentFallback) TakeOver(role string) {
+	f.set(&f.Current, role, TakeoverIndex)
+	f.set(&f.Sticky, role, TakeoverIndex)
 }
 
 // ResetRole returns the role to the original configuration.
@@ -87,11 +101,12 @@ func (f AgentFallback) Snapshot() map[string]int {
 
 // RestoreAgentFallback restores the Sticky positions saved in the session.
 // counts holds the per-role candidate counts of the current configuration;
-// out-of-range indices (configuration changed) are dropped.
+// out-of-range indices (configuration changed) are dropped. TakeoverIndex does
+// not depend on the counts and is kept.
 func RestoreAgentFallback(saved map[string]int, counts map[string]int) AgentFallback {
 	var f AgentFallback
 	for role, i := range saved {
-		if i <= 0 || i >= counts[role] {
+		if i != TakeoverIndex && (i <= 0 || i >= counts[role]) {
 			continue
 		}
 		f.set(&f.Sticky, role, i)

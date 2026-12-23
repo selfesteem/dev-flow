@@ -47,6 +47,7 @@ const (
 	ButtonWorkNext
 	ButtonWorkFinish
 	ButtonWorkComplete
+	ButtonTakeover
 )
 
 // 마우스 클릭 메시지
@@ -161,6 +162,18 @@ func (ip *InputPanel) ShowRetryButtons() {
 	ip.focusedButton = 0
 	ip.buttons = []Button{
 		{text: i18n.T("button.retry"), kind: ButtonRetry, active: true},
+		{text: i18n.T("button.stop"), kind: ButtonAbort, active: false},
+	}
+}
+
+// ShowUsageLimitButtons shows the choices of a Builder usage-limit pause:
+// retry, continue with the named agent, stop. Retry keeps the default focus.
+func (ip *InputPanel) ShowUsageLimitButtons(agentName string) {
+	ip.showButtons = true
+	ip.focusedButton = 0
+	ip.buttons = []Button{
+		{text: i18n.T("button.retry"), kind: ButtonRetry, active: true},
+		{text: i18n.T("button.takeover", agentName), kind: ButtonTakeover, active: false},
 		{text: i18n.T("button.stop"), kind: ButtonAbort, active: false},
 	}
 }
@@ -307,6 +320,11 @@ var buttonThemes = map[ButtonKind]buttonTheme{
 	ButtonRetry: {
 		normal:  lipgloss.NewStyle().Foreground(lipgloss.Color("255")).Background(lipgloss.Color("22")).Padding(0, 2).MarginRight(1),
 		focused: lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("46")).Padding(0, 2).MarginRight(1).Bold(true).Underline(true),
+	},
+	// Continue with another agent: secondary choice (navy).
+	ButtonTakeover: {
+		normal:  lipgloss.NewStyle().Foreground(lipgloss.Color("255")).Background(lipgloss.Color("18")).Padding(0, 2).MarginRight(1),
+		focused: lipgloss.NewStyle().Foreground(lipgloss.Color("255")).Background(lipgloss.Color("39")).Padding(0, 2).MarginRight(1).Bold(true).Underline(true),
 	},
 	ButtonPlanFinish: {
 		normal:  lipgloss.NewStyle().Foreground(lipgloss.Color("255")).Background(lipgloss.Color("18")).Padding(0, 2).MarginRight(1),

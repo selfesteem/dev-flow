@@ -46,6 +46,15 @@ func BuilderPlanFileHint(path string) string {
 	return "\n기획서 파일: " + path + " — 먼저 읽고 그대로 구현하라"
 }
 
+// BuilderTakeoverNote tells the agent that took over a Builder step stopped by a
+// usage limit to continue from the changes already in the working tree.
+func BuilderTakeoverNote() string {
+	if CurrentPromptLang() == PromptEn {
+		return builderTakeoverNoteEn()
+	}
+	return "\n[이어받기]: 다른 에이전트가 이 작업을 구현하다가 사용량 한도로 멈췄다. 작업 폴더에 이미 바뀐 파일이 있을 수 있으니 현재 상태를 먼저 확인하고, 되돌리거나 처음부터 다시 하지 말고 남은 부분을 이어서 구현하라."
+}
+
 // VerifierPrompt builds the Phase 3 verification prompt. It combines the
 // JSON verdict instruction with the VERIFICATION_PASSED fallback
 // instruction (Stage5 contract — a pair with ParseVerdict).

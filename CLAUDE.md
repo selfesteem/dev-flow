@@ -31,6 +31,7 @@ mainmodel_commit.go  # 커밋 검토 UI — --stat 요약·alt+d diff 토글(로
 mainmodel_knowledge.go # 지식 저장소 열기·요구사항별 검색/재시도 추가 검색·첨부 기획서 항목 제외·적재·Curator 호출
 mainmodel_help.go    # 단축키 안내 패널(alt+h) 내용 — 현재 단계·상태에서 동작하는 키 목록(helpEntries)
 mainmodel_fallback.go # 에이전트 대체(fallbacks) 전환 — activeAgent·maybeAgentFallback·tryAgentFallback, 판정 주체(verified_by)
+mainmodel_takeover.go # Builder 사용량 한도 시 Planner 에이전트로 이어받기 — takeoverOffer(버튼 표시 판정)·takeOverBuilder
 mainmodel_opencodewatch.go # opencode 세션 실패 감시 — opencode 실행 중 15초마다 opencode.db 조회, 멈춘 한도·혼잡 실패면 프로세스 종료 후 fallbacks/usage 일시 정지 경로로 (설계 문서 31)
 mainmodel_command.go # 입력창 슬래시 명령(/exit·/quit·/plan·/build·/attach·/kb·/version·/update·/agents·/next·/works·/help) — 입력 전체가 정확히 일치할 때만 처리
 internal/
@@ -517,6 +518,7 @@ Claude Code AI가 구현된 코드를 검증합니다.
 - **Push 확인 (CONFIRM_PUSH)**: `[Push to remote]` / `[Skip]` — Tab/Enter/마우스 클릭
 - **세션 복구 확인**: `[이어서 진행]` / `[초기화하고 새로 시작]`
 - **재시도 예산 소진**: `[다시 시도]` / `[중단]`
+- **Builder 사용량 한도**: `[다시 시도]` / `[{에이전트}로 이어서 진행]` / `[중단]` — 가운데 버튼은 Planner 역할의 에이전트로 같은 Builder 단계를 이어받는다(`mainmodel_takeover.go`, 이번 작업에만, 설정 파일 불변). 예산·Requirement·이력·작업 폴더를 그대로 두고, Planner args의 `| tee {filename}`은 기획서를 덮어쓰지 않도록 뺀다(`config.PlanAgentAsBuilder`). 세션 `agentFallback.builder`에는 `-1`(`workflow.TakeoverIndex`)로 저장된다. 이미 한도에 걸린 에이전트와 같은 CLI(둘 다 서로 다른 모델을 명시한 경우는 제외)이거나 설치되어 있지 않으면 버튼을 띄우지 않는다. Architect·Planner·Verifier의 한도 화면은 두 버튼 그대로다
 - **작업 롤백 확인 (P1-2)**: `[작업 롤백]` / `[변경 유지]` — Builder가 변경한 작업을 시작 시점으로 되돌리거나 그대로 유지한다 (ctrl+c 또는 중단 시, 체크포인트가 있을 때만 표시)
 - **무응답 감지 (P2-2)**: `[계속 대기]` / `[강제 종료 후 재시도]` — 프로세스는 계속 실행 중이며, `[계속 대기]`는 무응답 기준 시각만 갱신하고 `[강제 종료 후 재시도]`는 프로세스 그룹을 종료한 뒤 같은 단계를 재시도한다 (단계 제한시간 초과는 선택 없이 자동 종료)
 

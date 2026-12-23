@@ -106,6 +106,18 @@ func TestRuleOutcomeNoResultNotCounted(t *testing.T) {
 		verify(t, m, passJSON) // the same task continues after the limit resets
 		wantOutcome(t, s, e, 1, 1, 1)
 	})
+	t.Run("builder taken over after its limit", func(t *testing.T) {
+		stubLookPath(t, true)
+		m, s, e := ruleReady(t)
+		m.state.Stage, m.wf.Stage = model.StageBuilder, model.StageBuilder
+		m = pauseBuilder(t, m)
+		wantOutcome(t, s, e, 0, 0, 0)
+		if m.handleButtonAction(layout.ButtonTakeover) == nil {
+			t.Fatal("takeover did not restart the Builder")
+		}
+		verify(t, m, passJSON)
+		wantOutcome(t, s, e, 1, 1, 1)
+	})
 	t.Run("cancelled", func(t *testing.T) {
 		m, s, e := ruleReady(t)
 		m.handleButtonAction(layout.ButtonAbort)

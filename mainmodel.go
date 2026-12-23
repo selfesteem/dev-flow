@@ -173,6 +173,8 @@ func NewMainModel(cfg config.Config, sessionState config.SessionState) MainModel
 			// 재시도 초과/사용량 초과로 선택 대기 중이던 세션 — 선택 UI 복구(Stage4)
 			if kind, stage := workflow.ParsePendingDecision(sessionState.PendingDecision); kind == workflow.PendingUsageLimit {
 				m.layout.LogPanel.AppendLine(i18n.T("log.sessionPrevUsageLimit", stage))
+				m.showUsageLimitChoice(stage)
+				return m
 			} else if kind == workflow.PendingCrash {
 				m.layout.LogPanel.AppendLine(i18n.T("log.sessionPrevCrashed", stage))
 			} else if kind == workflow.PendingRollback {
@@ -329,6 +331,8 @@ func (m *MainModel) handleButtonAction(kind layout.ButtonKind) tea.Cmd {
 				return nil
 			}
 			return func() tea.Msg { return model.PhaseStartMsg{Phase: phase} }
+		case layout.ButtonTakeover:
+			return m.takeOverBuilder()
 		case layout.ButtonAbort:
 			// Builder 실행 이력이 있으면 즉시 중단 대신 롤백 선택을 제안한다(P1-2).
 			if m.offerRollback(false) {
@@ -1615,6 +1619,9 @@ func (m MainModel) builderPrompt() string {
 	if !builderHasFilenameArg(m.activeAgent("builder")) {
 		req += workflow.BuilderPlanFileHint(m.state.Filename)
 	}
+	if m.wf.Fallback.Index("builder") == workflow.TakeoverIndex {
+		req += workflow.BuilderTakeoverNote()
+	}
 	return workflow.AppendKnowledge(req, m.knowledgeSection("builder"))
 }
 
@@ -2052,7 +2059,7 @@ func (m *MainModel) enterUsageLimitPause(agentName string, exitCode int, errLog 
 	m.layout.LogPanel.AppendLine(i18n.T("log.usageLimitSessionSaved"))
 	m.layout.SetLogTitle(i18n.T("log.usageLimitTitle"), lipgloss.Color("208"))
 	m.layout.InputPanel.Blur()
-	m.layout.InputPanel.ShowRetryButtons()
+	m.showUsageLimitChoice(stage)
 	beeep.Notify(i18n.T("log.notifyPauseTitle"), i18n.T("log.notifyUsageLimitBody"), "")
 	m.saveSessionState(config.Stage(stage), false)
 }

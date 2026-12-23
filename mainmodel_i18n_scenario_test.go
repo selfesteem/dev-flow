@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	tea "github.com/charmbracelet/bubbletea"
+
 	"github.com/selfesteem/dev-flow/internal/agent"
 	"github.com/selfesteem/dev-flow/internal/config"
 	"github.com/selfesteem/dev-flow/internal/git"
@@ -293,6 +295,30 @@ func TestEnglishScenarioNoHangul(t *testing.T) {
 		assertViewNoHangul(t, "usage-pause", m.View())
 		assertLinesNoHangul(t, "usage-pause logs", m.layout.LogPanel.Content())
 		assertHelpNoHangul(t, "usage-pause", m.helpEntries())
+	})
+
+	// Builder usage-limit pause: the takeover button, its hint and notice.
+	t.Run("planner takeover", func(t *testing.T) {
+		stubLookPath(t, true)
+		m := seedStage(t, model.StageBuilder)
+		m.state.Requirement, m.wf.Requirement = "Build the login page", "Build the login page"
+		m = pauseBuilder(t, m)
+		sized, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+		m = sized.(MainModel)
+		if !strings.Contains(m.View(), "Continue with Claude Code") {
+			t.Fatalf("takeover button missing:\n%s", m.View())
+		}
+		assertViewNoHangul(t, "takeover", m.View())
+		assertHelpNoHangul(t, "takeover", m.helpEntries())
+		out, cmd := m.Update(layout.ButtonClickMsg{Kind: layout.ButtonTakeover})
+		out, _ = out.(MainModel).Update(cmd())
+		m = out.(MainModel)
+		assertLinesNoHangul(t, "takeover logs", m.layout.LogPanel.Content())
+
+		stubLookPath(t, false)
+		m.wf.Fallback.ResetRole("builder")
+		m.showUsageLimitChoice("builder")
+		assertLinesNoHangul(t, "takeover missing CLI", m.layout.LogPanel.Content())
 	})
 
 	// Agent fallback: a quota error switches the verifier and re-enters the
