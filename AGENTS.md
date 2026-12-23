@@ -288,6 +288,18 @@ go vet ./...
 
 **오류 없음을 확인하라.**
 
+### 이 저장소의 커밋 메시지 (Commit Messages)
+
+- 제목은 **영어**로, 본문은 **한국어**로 쓴다
+
+```
+docs: add commit message rule
+
+커밋 제목은 영어, 본문은 한국어로 쓰는 규칙을 추가한다.
+```
+
+이 규칙은 **dev-flow 저장소에 직접 커밋할 때**만 적용된다. dev-flow가 사용자 프로젝트에 만드는 커밋 메시지(`feat: {title}`)는 위 "기획서 파일명 및 커밋 메시지"를 따른다.
+
 ## 의존성 (Dependencies)
 
 ```
@@ -431,6 +443,12 @@ go vet ./...     # must pass
   verifies the ko catalog. Do not translate test files.
 - Track remaining work with `scripts/count-korean-comments.sh` (exit code
   is always 0; it is a progress tracker, not a CI gate).
+
+### Commit messages
+
+- Write the subject line in **English** and the body in **Korean**.
+- This applies to commits made to this repository, not to the messages
+  dev-flow generates in a user's project (`feat: {title}`).
 
 ### Docs
 
