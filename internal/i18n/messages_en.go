@@ -343,6 +343,19 @@ var messagesEn = map[string]string{
 	"log.runtimeFilesSummary": "⏭️ %d dev-flow runtime files — auto-excluded from the commit: %s",
 	"log.runtimeFilesMore":    " (+%d more)",
 
+	// Live progress of Claude Code runs (internal/agent/claudestream.go).
+	"live.read":        "📖 Read %s",
+	"live.edit":        "📝 Edit %s",
+	"live.write":       "🆕 Write %s",
+	"live.run":         "💻 Run %s",
+	"live.search":      "🔍 Search %s",
+	"live.web":         "🌐 Web %s",
+	"live.agent":       "🤖 Subtask %s",
+	"live.tool":        "🔧 %s %s",
+	"live.retry":       "  ⏳ API retry %d/%d (%s)",
+	"live.unreadable":  "  Unreadable output: %s",
+	"live.unsupported": "ℹ️ This claude does not support live output; running again the previous way (it may stay silent until it finishes)",
+
 	// Stage 2: progress suffix and heartbeat lines (mainmodel.go progressSuffix/heartbeatLine).
 	"progress.pidExitedAwait":       " · PID %d exited (awaiting result)",
 	"progress.heartbeatRunning":     "⏳ In progress — %s",

@@ -15,6 +15,9 @@ type RunRequest struct {
 	Prompt   string
 	Filename string
 	AgentKey string // invocation key: architect/builder/verifier and so on
+	// Live asks for progress while the agent runs. Only runs shown on screen
+	// set it; background captures (RunCapture) keep the plain output.
+	Live bool
 }
 
 // CommandSpec is the complete specification of an execution command.
@@ -43,6 +46,12 @@ type CommandSpec struct {
 	// Notice is a one-line hint for the user (e.g. the automatic
 	// large-prompt fallback).
 	Notice string
+	// ClaudeStream marks stdout as Claude Code's event stream
+	// (claudestream.go) instead of plain text.
+	ClaudeStream bool
+	// PlainArgs is Args without the live-output flags, used to run again
+	// when the command does not understand them.
+	PlainArgs []string
 }
 
 // AgentAdapter is the adapter contract that turns a config into a
@@ -193,17 +202,31 @@ func (GenericAdapter) BuildCommand(cfg config.AgentConfig, req RunRequest) (Comm
 	if !argsHavePipe(args) {
 		// Direct execution path: pass the prompt as a raw argument (no
 		// shell escaping needed)
-		if mode == config.PromptInputStdin {
-			args = removeStandalonePromptArgs(args)
-		} else {
+		withPrompt := func(args []string) []string {
+			if mode == config.PromptInputStdin {
+				return removeStandalonePromptArgs(args)
+			}
+			out := make([]string, len(args))
 			for i, arg := range args {
 				arg = strings.ReplaceAll(arg, `"{prompt}"`, promptText)
-				arg = strings.ReplaceAll(arg, "{prompt}", promptText)
-				args[i] = arg
+				out[i] = strings.ReplaceAll(arg, "{prompt}", promptText)
 			}
+			return out
 		}
 		spec.Cmd = cfg.Cmd
-		spec.Args = args
+		spec.Args = withPrompt(args)
+		// Live events need a pipe: a PTY would mix stderr into them. Print mode
+		// does not need a terminal, and a Builder switched to claude by hand
+		// inherits usePty from the default Builder. stdin with a PTY is still
+		// rejected below.
+		if req.Live && (!spec.UsePty || spec.StdinData == nil) {
+			if live, ok := claudeLiveArgs(cfg.Cmd, args); ok {
+				spec.UsePty = false
+				spec.PlainArgs = spec.Args
+				spec.Args = withPrompt(live)
+				spec.ClaudeStream = true
+			}
+		}
 		spec.TempFiles = tempFiles
 		if err := rejectStdinWithPty(spec); err != nil {
 			return failBuild(tempFiles, err)
@@ -302,4 +325,7 @@ type AgentResult struct {
 	StdoutLines []string
 	StderrLines []string
 	Duration    time.Duration
+	// liveRejected is set when the command refused the live-output flags
+	// before doing anything; the engine then runs it again without them.
+	liveRejected bool
 }

@@ -7,9 +7,9 @@ import (
 	"github.com/selfesteem/dev-flow/internal/i18n"
 )
 
-// HeartbeatInterval은 에이전트가 이 시간 동안 출력이 없을 때 로그 패널에
-// 진행 상태 한 줄을 남기는 간격이다. `claude --print` 같은 비스트리밍 CLI는
-// 완료 시점까지 출력이 없어 화면이 멈춘 것처럼 보이므로 생존 근거를 제공한다.
+// HeartbeatInterval is how long an agent may show nothing before one status
+// line is added to the log panel. Long thinking, long commands and CLIs that
+// print only at the end would otherwise look like a frozen screen.
 const HeartbeatInterval = 30 * time.Second
 
 // Progress는 실행 중 에이전트 단계의 경과·무출력 시간을 추적한다.
@@ -17,6 +17,7 @@ const HeartbeatInterval = 30 * time.Second
 type Progress struct {
 	StartedAt       time.Time
 	LastOutputAt    time.Time // 마지막 에이전트 출력 시각(없으면 zero)
+	LastActivityAt  time.Time // last event without a visible line (zero if none); stall detection only
 	LastHeartbeatAt time.Time // 마지막 heartbeat 기록 시각(없으면 zero)
 	StallNotified   bool      // 무응답을 한 번 알렸는가(출력이 오면 해제, P2-2)
 }
@@ -44,6 +45,15 @@ func (p *Progress) MarkOutput(now time.Time) {
 	}
 }
 
+// MarkActivity records that the agent is responding without a visible line. The
+// heartbeat ignores it: the user still has nothing new to read.
+func (p *Progress) MarkActivity(now time.Time) {
+	if p.Active() {
+		p.LastActivityAt = now
+		p.StallNotified = false
+	}
+}
+
 // ResetStall은 사용자가 [계속 대기]를 선택했을 때 무응답 기준 시각을 지금으로
 // 옮긴다. StartedAt은 건드리지 않으므로 단계 제한시간(Exceeded)은 그대로 적용된다.
 func (p *Progress) ResetStall(now time.Time) {
@@ -63,6 +73,9 @@ func (p *Progress) StallDue(now time.Time, threshold time.Duration) bool {
 	ref := p.StartedAt
 	if p.LastOutputAt.After(ref) {
 		ref = p.LastOutputAt
+	}
+	if p.LastActivityAt.After(ref) {
+		ref = p.LastActivityAt
 	}
 	if now.Sub(ref) < threshold {
 		return false

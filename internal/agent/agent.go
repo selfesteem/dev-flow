@@ -23,6 +23,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/creack/pty"
 	"github.com/selfesteem/dev-flow/internal/config"
+	"github.com/selfesteem/dev-flow/internal/i18n"
 	"github.com/selfesteem/dev-flow/internal/model"
 )
 
@@ -435,6 +436,7 @@ func RunAgentContext(parent context.Context, cfg config.AgentConfig, prompt stri
 			Prompt:   prompt,
 			Filename: filename,
 			AgentKey: agentName,
+			Live:     true,
 		})
 		if err != nil {
 			if programInstance != nil {
@@ -471,19 +473,70 @@ func ExecuteContext(ctx context.Context, spec CommandSpec, cmdName string, agent
 		defer cancel()
 		defer removeTempFiles(spec.TempFiles)
 
-		cmd := exec.CommandContext(runCtx, spec.Cmd, spec.Args...)
-		cmd.Env = ChildEnv(spec.Env)
-		if spec.StdinData != nil {
-			cmd.Stdin = bytes.NewReader(spec.StdinData)
+		newCmd := func() *exec.Cmd {
+			cmd := exec.CommandContext(runCtx, spec.Cmd, spec.Args...)
+			cmd.Env = ChildEnv(spec.Env)
+			if spec.StdinData != nil {
+				cmd.Stdin = bytes.NewReader(spec.StdinData)
+			}
+			return cmd
 		}
 
 		if spec.UsePty {
-			runAgentWithPty(runCtx, cancel, cmd, spec, cmdName, agentName, sinks...)
+			runAgentWithPty(runCtx, cancel, newCmd(), spec, cmdName, agentName, sinks...)
 			return nil
 		}
-		runAgentDirect(runCtx, cancel, cmd, spec, cmdName, agentName, sinks...)
+		res := runAgentDirect(runCtx, cancel, newCmd(), spec, cmdName, agentName, sinks...)
+		if res.liveRejected {
+			publishLine(sinks, agentName, streamLine{Text: i18n.T("live.unsupported"), Progress: true})
+			spec.Args, spec.PlainArgs, spec.ClaudeStream = spec.PlainArgs, nil, false
+			runAgentDirect(runCtx, cancel, newCmd(), spec, cmdName, agentName, sinks...)
+		}
 		return nil
 	}
+}
+
+// publishLine sends one decoded line to the logs and the screen.
+func publishLine(sinks []LineSink, agentName string, l streamLine) {
+	if !l.Shown {
+		emitLine(sinks, l.Text, l.Text)
+	}
+	if l.Text != "" && programInstance != nil {
+		programInstance.Send(model.AgentOutputMsg{
+			Line:     l.Text,
+			Agent:    agentName,
+			Progress: l.Progress,
+			Shown:    l.Shown,
+		})
+	}
+}
+
+// activityInterval limits how often events without a visible line are
+// reported (a long answer arrives as thousands of them).
+const activityInterval = time.Second
+
+// readClaudeStream consumes the event stream until EOF and returns the lines
+// of the agent's answer (the counterpart of plain stdout lines).
+func readClaudeStream(r io.Reader, stream *claudeStream, agentName string, sinks []LineSink) []string {
+	var answer []string
+	var lastActivity time.Time
+	readLongLines(r, claudeEventMax, func(raw string, skipped bool) {
+		var lines []streamLine
+		if !skipped {
+			lines = stream.feed(raw)
+		}
+		for _, l := range lines {
+			publishLine(sinks, agentName, l)
+			if !l.Progress && l.Text != "" {
+				answer = append(answer, l.Text)
+			}
+		}
+		if len(lines) == 0 && programInstance != nil && time.Since(lastActivity) >= activityInterval {
+			lastActivity = time.Now()
+			programInstance.Send(model.AgentActivityMsg{Agent: agentName})
+		}
+	})
+	return answer
 }
 
 // removeTempFiles cleans up temporary prompt files (P0-2). It must also be
@@ -498,7 +551,9 @@ func removeTempFiles(files []string) {
 // runAgentDirect runs the direct exec path (stdout/stderr pipes) and
 // returns the result. The ANSI filter rules (stripHarmfulAnsi) and message
 // publishing rules stay as in Stage2. With spec.OutputFile set, the raw
-// stdout lines are written to the file (P0-1, replacing tee).
+// stdout lines are written to the file (P0-1, replacing tee). With
+// spec.ClaudeStream, the file and the answer lines come from the decoded
+// events, never from the event JSON.
 func runAgentDirect(ctx context.Context, cancel context.CancelFunc, cmd *exec.Cmd, spec CommandSpec, cmdName string, agentName string, sinks ...LineSink) AgentResult {
 	start := time.Now()
 
@@ -597,11 +652,16 @@ func runAgentDirect(ctx context.Context, cancel context.CancelFunc, cmd *exec.Cm
 	var errorLines []string
 	var errorMu sync.Mutex
 	var fileWriteFailed bool
+	var stream claudeStream
 	var wg sync.WaitGroup
 	wg.Add(2)
 
 	go func() {
 		defer wg.Done()
+		if spec.ClaudeStream {
+			outLines = readClaudeStream(stdout, &stream, agentName, sinks)
+			return
+		}
 		scanner := NewLineScanner(stdout)
 		for scanner.Scan() {
 			raw := scanner.Text()
@@ -663,6 +723,12 @@ func runAgentDirect(ctx context.Context, cancel context.CancelFunc, cmd *exec.Cm
 	// File writing is finalized only after every output line is written
 	// (Flush → Close).
 	if outBuf != nil {
+		if spec.ClaudeStream {
+			for _, l := range stream.fileLines() {
+				// A write error is sticky in bufio and reported by Flush below.
+				_, _ = outBuf.WriteString(l + "\n")
+			}
+		}
 		if err := outBuf.Flush(); err != nil {
 			errorLines = append(errorLines, fmt.Sprintf("output file flush failed: %v", err))
 		}
@@ -692,6 +758,13 @@ func runAgentDirect(ctx context.Context, cancel context.CancelFunc, cmd *exec.Cm
 		StdoutLines: outLines,
 		StderrLines: errorLines,
 		Duration:    time.Since(start),
+	}
+
+	if spec.PlainArgs != nil && exitCode > 0 && !stream.started && ctx.Err() == nil &&
+		claudeFlagsRejected(append(append([]string{}, errorLines...), stream.plain...)) {
+		result.liveRejected = true
+		clearActive(info)
+		return result // not finished: ExecuteContext runs it again
 	}
 
 	if programInstance != nil {

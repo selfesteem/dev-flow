@@ -54,6 +54,7 @@ internal/
 ├── agent/
 │   ├── agent.go         # 실행 엔진 (Execute/RunAgentContext, 파이프 드레인 후 Wait, ANSI 필터)
 │   ├── adapter.go       # AgentAdapter/GenericAdapter·CommandSpec·AgentResult [Stage3]
+│   ├── claudestream.go  # Claude 실시간 출력(stream-json)을 진행 줄과 최종 답으로 분리
 │   ├── linesink.go      # 실행 라인 싱크 — .dev-flow/logs/executions/{id}.log 보존 + 화면용 정제 [Stage4]
 │   ├── plan_schema.go   # Architect 기획서 최소 스키마 검증 ValidatePlan [Stage5]
 │   ├── preverify.go     # 로컬 사전 검증 RunPreVerify (sh 명령 순차 실행·타임아웃·프로세스 그룹 kill, P2-1)
@@ -226,6 +227,7 @@ internal/
 
 - `internal/agent/agent.go`의 `stripHarmfulAnsi()` 활용
 - 화이트리스트 방식이 아닌 블랙리스트 방식으로 필터링
+- Claude 이벤트에서 꺼낸 문자열은 JSON 해석 뒤에 `sanitizeLive()`로 한 번 더 거른다. 진행 줄(`AgentOutputMsg.Progress`)은 판정·한도 감지에 넣지 말 것
 
 ### 세션 복구 (Session Recovery)
 

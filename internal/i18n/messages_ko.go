@@ -348,6 +348,19 @@ var messagesKo = map[string]string{
 	"log.runtimeFilesSummary": "⏭️ dev-flow 런타임 파일 %d개 — 커밋에서 자동 제외: %s",
 	"log.runtimeFilesMore":    " 외 %d개",
 
+	// Live progress of Claude Code runs (internal/agent/claudestream.go).
+	"live.read":        "📖 읽기 %s",
+	"live.edit":        "📝 수정 %s",
+	"live.write":       "🆕 작성 %s",
+	"live.run":         "💻 실행 %s",
+	"live.search":      "🔍 검색 %s",
+	"live.web":         "🌐 웹 %s",
+	"live.agent":       "🤖 하위 작업 %s",
+	"live.tool":        "🔧 %s %s",
+	"live.retry":       "  ⏳ API 재시도 %d/%d (%s)",
+	"live.unreadable":  "  해석하지 못한 출력: %s",
+	"live.unsupported": "ℹ️ 이 claude는 실시간 출력을 지원하지 않아 기존 방식으로 다시 실행합니다 (끝날 때까지 출력이 없을 수 있음)",
+
 	// Stage 2: progress suffix and heartbeat lines (mainmodel.go progressSuffix/heartbeatLine).
 	"progress.pidExitedAwait":       " · PID %d 종료됨(결과 수신 대기)",
 	"progress.heartbeatRunning":     "⏳ 진행 중 — %s",
