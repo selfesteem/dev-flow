@@ -12,6 +12,17 @@ type AgentOutputMsg struct {
 	Line     string
 	IsStderr bool
 	Agent    string
+	// Progress marks a line that only tells what the agent is doing. It must
+	// not reach verdict parsing or usage-limit detection.
+	Progress bool
+	// Shown marks a line of the answer that is already on screen as progress.
+	Shown bool
+}
+
+// AgentActivityMsg reports that the agent sent something with nothing to show
+// for it. It resets stall detection only.
+type AgentActivityMsg struct {
+	Agent string
 }
 
 type AgentDoneMsg struct {

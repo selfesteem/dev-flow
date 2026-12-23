@@ -651,7 +651,8 @@ dev-flow/
 - **구조화 이벤트 [Stage4]**: 파이프라인 전환점이 `.dev-flow/logs/events.jsonl`에 JSONL로 기록된다(민감값은 Write 시점에 제거, 10MB 크기 회전). 에이전트 실행 원문은 `.dev-flow/logs/executions/{실행ID}.log`에 보존
 - **지식 저장소**: 프로젝트 `.dev-flow/knowledge.db`, 공통 `~/.config/dev-flow/knowledge.db` (SQLite WAL). 자동 커밋 대상에서 제외됨
 - **진행 상태 표시**: 실행 중 하단에 경과 시간·마지막 출력 이후 시간·PID를 표시하고, 30초간 출력이 없으면 `⏳ 진행 중` 라인을 남김
-- **무응답·제한시간 (P2-2)**: `timeouts.stallSeconds`가 설정되면 무응답 시 `[계속 대기]` / `[강제 종료 후 재시도]` 버튼이 뜨고 **프로세스는 선택 전까지 계속 실행**된다. `timeouts.stages` 초과 시에는 확인 없이 프로세스 그룹을 종료한 뒤 같은 단계를 재시도한다 (`claude --print`는 정상적으로도 오래 출력이 없어 감지 즉시 SIGTERM하지 않는다)
+- **Claude 진행 상황**: `claude --print`는 끝날 때 최종 답만 출력하므로, 화면에 보이는 단계(Architect·Planner·Builder·Verifier)에서는 dev-flow가 실행 시점에 `--output-format stream-json --verbose --include-partial-messages`를 붙여 이벤트를 받고 `📖 읽기 …`, `📝 수정 …`, `💻 실행 …`과 Claude의 설명을 한 줄씩 보여준다. 설정 파일은 바꾸지 않으므로 예전 설정에도 그대로 적용된다. 기획서 파일·검증 판정·한도 감지에는 최종 답만 쓰고, 실행 로그에는 화면에 나온 줄이 남는다(이벤트 JSON은 저장하지 않음). 이 옵션을 모르는 버전이면 예전 방식으로 한 번 다시 실행한다. args에 `--output-format`을 직접 넣으면 건드리지 않으며, 진행 줄을 끄려면 `"--output-format", "text"`를 넣으면 된다. 이름이 `claude`가 아닌 명령과 다른 명령으로 파이프한 설정은 대상이 아니다
+- **무응답·제한시간 (P2-2)**: `timeouts.stallSeconds`가 설정되면 무응답 시 `[계속 대기]` / `[강제 종료 후 재시도]` 버튼이 뜨고 **프로세스는 선택 전까지 계속 실행**된다. `timeouts.stages` 초과 시에는 확인 없이 프로세스 그룹을 종료한 뒤 같은 단계를 재시도한다 (긴 명령을 실행하는 동안에는 정상이어도 조용할 수 있어 감지 즉시 SIGTERM하지 않는다). Claude 단계에서는 화면에 줄이 없어도 이벤트가 오는 동안은 무응답으로 보지 않는다
 - **체크포인트·롤백 (P1-2)**: `checkpoint.enabled`(기본 `true`)면 Builder 시작 전 스냅샷을 남겨 작업 중단 시 `[작업 롤백]` / `[변경 유지]`를 묻는다. Git 저장소가 아니면 자동 비활성
 
 ---

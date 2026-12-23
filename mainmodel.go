@@ -745,7 +745,12 @@ func (m MainModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case model.AgentOutputMsg:
 		m.progress.MarkOutput(time.Now())
-		m.layout.LogPanel.AppendLine(msg.Line)
+		if !msg.Shown {
+			m.layout.LogPanel.AppendLine(msg.Line)
+		}
+		if msg.Progress {
+			break // what the agent is doing, not what it answered
+		}
 		m.runTail = append(m.runTail, msg.Line)
 		if len(m.runTail) > runTailMax {
 			m.runTail = m.runTail[len(m.runTail)-runTailMax:]
@@ -758,6 +763,9 @@ func (m MainModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "verifier":
 			m.state.VerifierOutput = append(m.state.VerifierOutput, msg.Line)
 		}
+
+	case model.AgentActivityMsg:
+		m.progress.MarkActivity(time.Now())
 
 	case model.AgentDoneMsg:
 		m.state.SpinnerActive = false
