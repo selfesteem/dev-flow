@@ -38,6 +38,11 @@ func builderPlanFileHintEn(path string) string {
 	return "\nPlan file: " + path + " — read it first and implement it as written"
 }
 
+// builderTakeoverNoteEn is the English counterpart of BuilderTakeoverNote.
+func builderTakeoverNoteEn() string {
+	return "\n[Taking over]: Another agent was implementing this work and stopped at a usage limit. The working tree may already contain its changes, so check the current state first and implement what is left. Do not revert the changes or start over."
+}
+
 // verifierPromptEn is the English counterpart of VerifierPrompt (the
 // verdict contract is identical).
 func verifierPromptEn(filename string) string {

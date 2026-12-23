@@ -24,6 +24,7 @@ var messagesEn = map[string]string{
 	"button.discard":      "Discard and Restart",
 	"button.retry":        "Retry",
 	"button.stop":         "Abort",
+	"button.takeover":     "Continue with %s",
 	"button.planFinish":   "Done",
 	"button.planBuild":    "Continue to Build (BUILD)",
 	"button.workNext":     "Next step (%d/%d)",
@@ -79,6 +80,7 @@ var messagesEn = map[string]string{
 	"help.workComplete":      "Skip remaining steps and complete work",
 	"help.stallWait":         "Keep process running, reset stall timer",
 	"help.stallKill":         "Kill process and retry the same step",
+	"help.takeover":          "Finish this task's build with this agent",
 	"help.knowledgeExclude":  "Exclude/restore knowledge",
 	"help.mouseSelect":       "Mouse selection mode",
 	"help.closePanel":        "Close help",
@@ -443,6 +445,9 @@ var messagesEn = map[string]string{
 	"fallback.causeOverloaded":  "server overload",
 	"fallback.causeUnavailable": "fallback agent unavailable",
 	"fallback.notice":           "🔀 %s: %s — switching to %s (%d/%d): %s",
+	"takeover.hint":             "🔀 [Continue with %s] keeps the changed files and carries on this step (this task only).",
+	"takeover.notInstalled":     "⚠️ Cannot switch: %s, used for planning, is not installed.",
+	"takeover.notice":           "🔀 Builder: switching from %s to %s and carrying on (this task only).",
 
 	// Stage 2: execution status suffix (internal/model/progress.go).
 	"progress.statusElapsed":    "elapsed %s",

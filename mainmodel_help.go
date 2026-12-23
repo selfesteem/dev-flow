@@ -83,6 +83,9 @@ func (m MainModel) helpEntries() []layout.HelpEntry {
 		add("["+i18n.T("button.workFinish")+"]", i18n.T("help.workLater"))
 		add("["+i18n.T("button.workComplete")+"]", i18n.T("help.workComplete"))
 	}
+	if name, _ := m.takeoverOffer(m.usagePausedStage()); name != "" {
+		add("["+i18n.T("button.takeover", name)+"]", i18n.T("help.takeover"))
+	}
 	// P2-2: 무응답 감지 시 버튼 의미를 안내한다(프로세스는 계속 실행 중).
 	if m.stallActive {
 		add("["+i18n.T("button.stallWait")+"]", i18n.T("help.stallWait"))

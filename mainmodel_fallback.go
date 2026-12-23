@@ -70,6 +70,11 @@ func agentDisplayName(ac config.AgentConfig) string {
 // activeAgent는 role의 이번 실행에 쓸 에이전트 설정이다(전환 상태 반영).
 func (m MainModel) activeAgent(role string) config.AgentConfig {
 	ac := m.cfg.Agents[role]
+	if m.wf.Fallback.Index(role) == workflow.TakeoverIndex {
+		if c, ok := m.plannerAsBuilder(); ok {
+			return c
+		}
+	}
 	if c, ok := ac.Candidate(m.wf.Fallback.Index(role)); ok {
 		return c
 	}
@@ -159,7 +164,7 @@ func (m *MainModel) stageProducedNothing(role string, exitCode int) bool {
 // cmd를 돌려준다. handled=false면 호출자가 기존 처리를 계속한다.
 func (m *MainModel) maybeAgentFallback(msg model.AgentDoneMsg) (tea.Cmd, bool) {
 	role := roleForAgent(msg.Agent)
-	if role == "" || len(m.cfg.Agents[role].Fallbacks) == 0 {
+	if role == "" || (len(m.cfg.Agents[role].Fallbacks) == 0 && m.wf.Fallback.Index(role) == 0) {
 		return nil, false
 	}
 	if !m.stageProducedNothing(role, msg.ExitCode) {
@@ -174,7 +179,7 @@ func (m *MainModel) maybeAgentFallback(msg model.AgentDoneMsg) (tea.Cmd, bool) {
 	}
 	// 전환으로 실행한 대체 항목 자체를 실행할 수 없음(명령 미설치 등) — 다음 항목으로.
 	// 원래 설정(Current 0)의 구성 오류는 기존대로 즉시 중단한다.
-	if cur := m.wf.Fallback.Index(role); cur > 0 && msg.ExitCode != 0 &&
+	if cur := m.wf.Fallback.Index(role); cur != 0 && msg.ExitCode != 0 &&
 		workflow.Classify(roleStepKind(role), msg.ExitCode, false, msg.ErrorLog) == workflow.FailureConfigError {
 		failed := agentDisplayName(m.activeAgent(role))
 		first := firstNonEmptyLine(msg.ErrorLog)

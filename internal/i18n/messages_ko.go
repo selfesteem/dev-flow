@@ -25,6 +25,7 @@ var messagesKo = map[string]string{
 	"button.discard":      "초기화하고 새로 시작",
 	"button.retry":        "다시 시도",
 	"button.stop":         "중단",
+	"button.takeover":     "%s로 이어서 진행",
 	"button.planFinish":   "완료",
 	"button.planBuild":    "이어서 구현 (BUILD)",
 	"button.workNext":     "다음 단계 진행 (%d/%d)",
@@ -80,6 +81,7 @@ var messagesKo = map[string]string{
 	"help.workComplete":      "남은 단계를 건너뛰고 업무 완료",
 	"help.stallWait":         "프로세스 유지, 무응답 기준 갱신",
 	"help.stallKill":         "프로세스 종료 후 같은 단계 재시도",
+	"help.takeover":          "이번 작업만 이 에이전트로 이어서 구현",
 	"help.knowledgeExclude":  "지식 제외/복귀",
 	"help.mouseSelect":       "마우스 선택 모드",
 	"help.closePanel":        "안내 닫기",
@@ -448,6 +450,9 @@ var messagesKo = map[string]string{
 	"fallback.causeOverloaded":  "서버 혼잡",
 	"fallback.causeUnavailable": "대체 에이전트 실행 불가",
 	"fallback.notice":           "🔀 %s %s → %s로 전환 (%d/%d): %s",
+	"takeover.hint":             "🔀 [%s로 이어서 진행]을 누르면 바뀐 파일은 그대로 두고 이 단계를 이어서 구현합니다(이번 작업에만 적용).",
+	"takeover.notInstalled":     "⚠️ 기획에 쓰는 %s이(가) 설치되어 있지 않아 전환할 수 없습니다.",
+	"takeover.notice":           "🔀 Builder를 %s에서 %s(으)로 바꿔 이어서 진행합니다(이번 작업에만 적용).",
 
 	// Stage 2: execution status suffix (internal/model/progress.go).
 	"progress.statusElapsed":    "경과 %s",
