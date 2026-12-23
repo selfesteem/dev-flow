@@ -206,6 +206,22 @@ Settings are merged in three layers: built-in defaults → global `~/.config/dev
 
 When a stage passes verification, dev-flow adds up the tokens each role used and writes them to the `usage` field of `_RESULT.json` (input, output, cache read/write, reasoning, API calls, sub-agent sessions, models), and logs one line such as `📊 토큰 사용량: architect(claude) 12k · builder(opencode) 6.6M · …`. dev-flow only sees the agents' text output, so it reads the CLIs' own local records instead: Claude Code's `~/.claude/projects/…/*.jsonl` and OpenCode's `~/.local/share/opencode/opencode.db`, filtered by each run's start/end time and working directory. Other CLIs (such as `agy`) are marked as unsupported in `notes`. If you use the same CLI in the same directory at the same time outside dev-flow, that usage is counted too.
 
+**A measured example**: one task in a PHP project, which passed on the second verification.
+
+| Role | CLI (model) | Total | Excluding cache reads |
+|---|---|---:|---:|
+| Architect | claude (Opus 5.5) | 0.58M | 95k |
+| Builder | opencode (GLM-5.4) | 8.57M | 470k |
+| Verifier | claude (Sonnet 5.6) | 1.67M | 221k |
+
+Across five tasks in that project with the same Builder, the Builder accounted for 79–95% of all tokens (60–84% excluding cache reads). Most of the total is cache reads, and token counts are not the same as what a plan deducts from its limit. Expect different numbers for other tasks and models. This is not a comparison of CLIs: each role did different work.
+
+What the numbers leave out:
+
+- **Aborted tasks**: usage is written only when verification passes, so a task you abort is not recorded in any result file.
+- **Per-CLI split**: if a role switches CLI mid-task (a fallback or **Continue with {agent}**), its `cli` reads `opencode+claude` and the tokens are one combined sum.
+- **PLAN mode**: it has no result file, so its usage is not recorded.
+
 ## Runtime files
 
 Everything dev-flow writes lives under `.dev-flow/` in your project: `plans/` (one folder per work item with `work.json`, `PLAN.md`, `stage{K}.json` and `stage{K}_RESULT.json`, meant to be committed; older flat `AI_PLAN_*.json` / `PLAN_*.md` files are still read), `logs/` (error log, `events.jsonl`, raw agent output per run), `state.json` (session), `mode` (saved BUILD/PLAN mode), `knowledge.db` (project knowledge), `config.json`. Global knowledge is in `~/.config/dev-flow/knowledge.db`. Runtime logs and databases are excluded from auto-commits.
