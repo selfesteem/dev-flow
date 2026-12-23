@@ -1,0 +1,39 @@
+**/node_modules/
+# dev-flow 런타임 산출물 (.dev-flow/)
+# plans/는 dev-flow 자체 개발 기록물이므로 이 저장소에서는 추적하지 않음
+.dev-flow/plans/
+.dev-flow/logs/
+.dev-flow/sessions/
+.dev-flow/state.json
+.dev-flow/state.json.tmp
+.dev-flow/mode
+.dev-flow/mode.tmp
+.dev-flow/knowledge.db*
+# 레거시(루트 직하) 경로
+logs/
+.dev-flow-state.json
+.superpowers/
+
+/dev-flow
+
+# RAG module
+*.onnx
+.dev-flow/rag.json
+.dev-flow-rag.json
+.dev-flow/models/
+# omo/slim 플러그인 세션 잔재
+.omo/
+
+# Stage5 — Architect 원문 보존 덤프(진단물, 자동 커밋 제외)
+plans/*.raw.txt
+.dev-flow/plans/*.raw.txt
+
+# 개인 로컬 설정·작업 메모 (공개 저장소에서 추적하지 않음)
+opencode.json
+.opencode/
+/dev-flow-error.log
+/dev-flow-update-brief.md
+
+# prepublish-check.sh 사용자 정의 deny 키워드(공개하면 안 되는 값이 담기므로 추적 금지)
+/.prepublish-deny
+/.prepublish-deny-emails

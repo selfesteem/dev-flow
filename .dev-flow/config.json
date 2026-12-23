@@ -1,0 +1,72 @@
+{
+  "maxRetries": 3,
+  "gitAutoCommit": true,
+  "gitAutoPush": false,
+  "includeGitContext": false,
+  "agents": {
+    "architect": {
+      "name": "Claude Code",
+      "cmd": "claude",
+      "args": [
+        "--print",
+        "--dangerously-skip-permissions",
+        "\"{prompt}\"",
+        "|",
+        "tee",
+        "{filename}"
+      ],
+      "usePty": false
+    },
+    "builder": {
+      "name": "OpenCode",
+      "cmd": "opencode",
+      "args": [
+        "run",
+        "--agent",
+        "build",
+        "--auto",
+        "\"{prompt}\"",
+        "-f",
+        "{filename}"
+      ],
+      "usePty": true
+    },
+    "verifier": {
+      "name": "Claude Sonnet",
+      "cmd": "claude",
+      "args": [
+        "--print",
+        "--model",
+        "sonnet",
+        "--dangerously-skip-permissions",
+        "{prompt}"
+      ],
+      "usePty": false,
+      "promptInput": "stdin",
+      "fallbacks": [
+        {
+          "name": "OpenCode DeepSeek Free",
+          "cmd": "opencode",
+          "args": [
+            "run",
+            "--agent",
+            "plan",
+            "--auto",
+            "--model",
+            "opencode/deepseek-v4.1-flash-free",
+            "\"{prompt}\""
+          ]
+        },
+        {
+          "name": "Antigravity CLI",
+          "cmd": "agy",
+          "args": [
+            "-p",
+            "{prompt}",
+            "--dangerously-skip-permissions"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,98 @@
+package workflow
+
+import "fmt"
+
+// Agent prompts — pipeline domain content (moved from mainmodel, Stage3).
+// The wording is pinned by legacy behavior snapshot tests (even a
+// single-character change is detected).
+
+// ArchitectPrompt builds the Phase 1 plan-generation prompt.
+func ArchitectPrompt(requirement string) string {
+	if CurrentPromptLang() == PromptEn {
+		return architectPromptEn(requirement)
+	}
+	return fmt.Sprintf(
+		"너는 수석 아키텍트이다. 기획안을 JSON으로 출력하라. 마크다운 코드블럭 없이 순수 JSON만 출력하라.\n[요구사항]: %s\nJSON에는 title(필수), slug, summary, tasks 배열을 포함하라. slug는 파일명에 쓰일 영문 소문자·숫자·밑줄로 된 3~5단어 요약이다(예: php83_qa_recheck).\n"+architectStageScopeRule,
+		requirement,
+	)
+}
+
+// architectStageScopeRule is the fixed wording that caps the scope of one
+// Builder pass. Cramming a large plan into a single session accumulates
+// context without compaction and explodes token usage (analysis 20 in
+// docs/my-dev-flow), so only the first stage goes into tasks and the rest
+// is deferred to next_stages. The Builder·Verifier prompts exclude
+// next_stages from scope (a pair of contracts).
+const architectStageScopeRule = "[작업 범위]: 한 번의 구현은 tasks 3~4개·코드 변경 약 1,000줄 이내로 잡아라. 요구사항이나 첨부 기획서가 이보다 크면 각각 빌드·테스트가 통과하는 독립 단계로 나누고, 요구사항이 구현할 단계를 지정하지 않았으면 첫 단계만 tasks에 담아라. 나머지 단계는 next_stages 배열(단계별 title과 포함 작업 요약)에 적고 summary 끝에 '전체 N단계 중 K단계'를 밝혀라. next_stages는 이번 구현·검증 대상이 아니다. 범위가 작으면 next_stages를 생략하라."
+
+// BuilderPrompt builds the Phase 2 code-implementation prompt. The
+// requirement carries the original requirement plus (on retry) the latest
+// verification feedback — the feedback must actually reach the Builder
+// prompt for the feedback loop to close (Stage5 review I1).
+func BuilderPrompt(requirement string) string {
+	if CurrentPromptLang() == PromptEn {
+		return builderPromptEn(requirement)
+	}
+	return fmt.Sprintf("너는 빌더다. 첨부된 JSON 기획 파일을 읽고 소스코드로 구현하라. 코드 탐색은 grep·glob으로 위치를 좁힌 뒤 필요한 줄 범위만 읽고, 파일 전체 읽기·같은 파일 반복 재읽기·대용량 파일 통째 덤프는 피하라. 빌드와 기존 테스트 실행으로 컴파일·테스트 오류만 확인하고, 코드 리뷰나 검증용 서브에이전트(oracle, council, requesting-code-review 등)는 호출하지 마라. 독립 검증은 다음 단계에서 별도로 수행된다. 기획서의 next_stages는 이번 범위가 아니므로 구현하지 마라.\n[요구사항/피드백]: %s", requirement)
+}
+
+// BuilderPlanFileHint is the plan-path hint appended right after the
+// requirement in the Builder prompt (ahead of the knowledge section) when
+// the builder CLI args carry no {filename} (a CLI without -f).
+func BuilderPlanFileHint(path string) string {
+	if CurrentPromptLang() == PromptEn {
+		return builderPlanFileHintEn(path)
+	}
+	return "\n기획서 파일: " + path + " — 먼저 읽고 그대로 구현하라"
+}
+
+// VerifierPrompt builds the Phase 3 verification prompt. It combines the
+// JSON verdict instruction with the VERIFICATION_PASSED fallback
+// instruction (Stage5 contract — a pair with ParseVerdict).
+func VerifierPrompt(filename string) string {
+	if CurrentPromptLang() == PromptEn {
+		return verifierPromptEn(filename)
+	}
+	return fmt.Sprintf(
+		"너는 QA 검증 엔지니어이다. 기획서(%s)에 따라 구현된 코드를 검토하라.\n1. 기획서의 모든 요구사항이 구현되었는지 확인하라(next_stages 항목은 이번 범위가 아니므로 검증 대상에서 제외한다)\n2. 코드 품질과 오류 여부를 검토하라\n3. 테스트가 있으면 실행하라\n4. 문제가 발견되면 상세히 기술하라. 이상이 없으면 마지막 줄에 'VERIFICATION_PASSED'를 출력하라.\n5. 가능하다면 마지막에 JSON 객체 {\"passed\": bool, \"issues\": [], \"fix_requests\": [], \"evidence\": \"\"}를 출력하라. JSON을 출력할 수 없는 경우에만 VERIFICATION_PASSED 문자열 판정을 사용한다.",
+		filename,
+	)
+}
+
+// AppendKnowledge appends the past-knowledge section to the end of a
+// prompt. An empty section returns the prompt unchanged (byte-identical
+// to the legacy prompt).
+func AppendKnowledge(prompt, section string) string {
+	if section == "" {
+		return prompt
+	}
+	return prompt + section
+}
+
+// PlannerPrompt is the PLAN-mode prompt — output only a Markdown plan and
+// touch no code or files.
+func PlannerPrompt(requirement string) string {
+	if CurrentPromptLang() == PromptEn {
+		return plannerPromptEn(requirement)
+	}
+	return fmt.Sprintf(
+		"너는 수석 아키텍트이다. 아래 요구사항에 대한 Markdown 기획서만 출력하라. 코드나 파일을 수정하지 말고, 설명이나 코드블럭 래핑 없이 기획서 본문만 출력하라.\n"+
+			"첫 줄은 `# 제목` 형식의 제목이고, 바로 다음 줄은 `<!-- slug: 영문소문자_숫자_밑줄로 된 3~5단어 -->` 형식의 slug 주석이다(예: <!-- slug: login_flow_design -->).\n"+
+			"권장 섹션: 배경, 목표/비목표, 설계, 작업 분해, 리스크, 열린 질문.\n[요구사항]: %s",
+		requirement,
+	)
+}
+
+// ArchitectPromptWithAttachment appends the attached plan's original text
+// after ArchitectPrompt. A nil a yields exactly ArchitectPrompt(requirement).
+func ArchitectPromptWithAttachment(requirement string, a *AttachedPlan) string {
+	base := ArchitectPrompt(requirement)
+	if a == nil {
+		return base
+	}
+	suffix := "\n\n[첨부 기획서 — " + a.Name() + " — 이 기획서를 구현 계획(tasks)으로 옮겨라]\n"
+	if CurrentPromptLang() == PromptEn {
+		suffix = architectAttachmentSuffixEn(a.Name())
+	}
+	return base + suffix + a.Content
+}
