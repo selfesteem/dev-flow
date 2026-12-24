@@ -19,7 +19,7 @@ func TestArchitectPromptSnapshot(t *testing.T) {
 }
 
 func TestBuilderPromptSnapshot(t *testing.T) {
-	want := "너는 빌더다. 첨부된 JSON 기획 파일을 읽고 소스코드로 구현하라. 코드 탐색은 grep·glob으로 위치를 좁힌 뒤 필요한 줄 범위만 읽고, 파일 전체 읽기·같은 파일 반복 재읽기·대용량 파일 통째 덤프는 피하라. 빌드와 기존 테스트 실행으로 컴파일·테스트 오류만 확인하고, 코드 리뷰나 검증용 서브에이전트(oracle, council, requesting-code-review 등)는 호출하지 마라. 독립 검증은 다음 단계에서 별도로 수행된다. 기획서의 next_stages는 이번 범위가 아니므로 구현하지 마라.\n[요구사항/피드백]: 테스트 피드백"
+	want := "너는 빌더다. 첨부된 JSON 기획 파일을 읽고 소스코드로 구현하라. 코드 탐색은 grep·glob으로 위치를 좁힌 뒤 필요한 줄 범위만 읽고, 파일 전체 읽기·같은 파일 반복 재읽기·대용량 파일 통째 덤프는 피하라. 빌드와 기존 테스트 실행으로 컴파일·테스트 오류만 확인하고, 코드 리뷰나 검증용 서브에이전트(oracle, council, requesting-code-review 등)는 호출하지 마라. 독립 검증은 다음 단계에서 별도로 수행된다. 조사·검색·문서 작성 작업도 서브에이전트에 나눠 맡기지 말고 직접 순서대로 수행하며, 서브에이전트를 띄우는 스킬(deep-research, dispatching-parallel-agents, subagent-driven-development 등)은 로드하지 마라. 웹 조사는 기획서의 완료 기준을 채울 만큼만 하고, 확인한 내용은 그때그때 산출 문서에 적어라. 산출 문서가 이미 있으면 이어서 작성하라. 기획서의 next_stages는 이번 범위가 아니므로 구현하지 마라.\n[요구사항/피드백]: 테스트 피드백"
 	if got := BuilderPrompt("테스트 피드백"); got != want {
 		t.Errorf("BuilderPrompt:\n got %q\nwant %q", got, want)
 	}
