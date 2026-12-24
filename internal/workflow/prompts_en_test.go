@@ -93,7 +93,7 @@ func TestEnglishPromptContractTokens(t *testing.T) {
 		t.Errorf("첨부 섹션 머리 없음:\n%s", got)
 	}
 	builder := BuilderPrompt("req")
-	for _, tok := range []string{"next_stages", "[Requirement/feedback]"} {
+	for _, tok := range []string{"next_stages", "[Requirement/feedback]", "do not load skills that spawn subagents", "deep-research", "continue from it"} {
 		if !strings.Contains(builder, tok) {
 			t.Errorf("BuilderPrompt(en)에 %q 없음", tok)
 		}
