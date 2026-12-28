@@ -431,7 +431,8 @@ func TestUpdateSessionResumeEmitsPhaseStart(t *testing.T) {
 		{"verifier", model.StageVerifier},
 	} {
 		m := setupPipelineTest(t)
-		m.session = config.SessionState{Stage: tc.sessionStage, Requirement: "R", Filename: "F"}
+		writeFile(t, "F", workPlanOneStage) // the approved plan must still exist
+		m.restoreSession(config.SessionState{Stage: tc.sessionStage, Requirement: "R", Filename: "F"})
 		m.state.Stage = model.StageIdle
 		m.layout.InputPanel.ShowResumeButtons()
 

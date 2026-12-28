@@ -140,6 +140,21 @@ var messagesKo = map[string]string{
 	"duration.minutes": "%.0f분",
 	"duration.justNow": "방금",
 
+	// Continuing a stopped task at its stage (mainmodel_resume.go).
+	"resume.stageApproval":   "승인",
+	"resume.stagePreVerify":  "로컬 사전 검증",
+	"resume.stageCommit":     "커밋 검토",
+	"resume.preservedAt":     "📌 승인된 기획서를 보존했습니다 — 다시 켜거나 /works에서 고르면 %s 단계부터 이어서 진행합니다",
+	"resume.banner":          "📌 중단된 업무: %s (%s 단계에서 멈춤) — /works로 이어서 진행",
+	"resume.offer":           "⏸ 멈춘 작업이 있습니다: %s — [이어서 진행]을 고르면 기획 없이 %s 단계부터 시작합니다.",
+	"resume.offerLater":      "💬 다음 요구사항을 입력하세요. 멈춘 작업은 /works에서 이어서 진행할 수 있습니다.",
+	"resume.continueAt":      "🔁 중단된 업무 재개 — %s 단계부터",
+	"resume.rollbackHint":    "   [이어서 진행]은 바뀐 파일을 그대로 두고 %s 단계부터 시작합니다.",
+	"resume.quitHint":        "   [변경 유지]를 고르면 종료하고, 다음에 켤 때 %s 단계부터 이어서 진행할 수 있습니다.",
+	"resume.planMissing":     "⚠️ 승인된 기획서 파일(%s)이 없어 이어서 진행할 수 없습니다. 파일을 되돌린 뒤 다시 고르거나, 초기화하고 새로 시작하세요.",
+	"resume.alreadyVerified": "✅ 검증을 통과한 작업입니다 — 커밋 검토부터 이어갑니다.",
+	"resume.saveFail":        "⚠️ 멈춘 단계를 저장하지 못했습니다: %v",
+
 	// Interrupted TEMP work resume guidance (mainmodel.go abort paths).
 	"work.resumablePreserved": "📌 승인된 기획서를 보존했습니다 — /works에서 골라 이어서 진행할 수 있습니다",
 

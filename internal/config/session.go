@@ -15,6 +15,10 @@ const (
 	StageBuilder   Stage = "builder"
 	StageHITL      Stage = "hitl"
 	StageVerifier  Stage = "verifier"
+	// StagePreVerify is the local check gate between Builder and Verifier.
+	StagePreVerify Stage = "preverify"
+	// StageCommit is the commit review/push after a passed verification.
+	StageCommit Stage = "commit"
 )
 
 type SessionState struct {
@@ -79,6 +83,9 @@ func LoadState() (SessionState, bool, error) {
 func ClearState() error {
 	return session.NewJSONFileRepository("").Clear()
 }
+
+// FromSession converts a repository session to the state the TUI restores from.
+func FromSession(s session.Session) SessionState { return fromSession(s) }
 
 func toSession(s SessionState) session.Session {
 	return session.Session{

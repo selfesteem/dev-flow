@@ -751,18 +751,21 @@ func (m *MainModel) showWorkBanner() {
 	if b := workBanner(active); b != "" {
 		m.layout.LogPanel.AppendLine(b)
 	}
-	if b := interruptedWorkBanner(interrupted); b != "" {
+	if b := m.interruptedWorkBanner(interrupted); b != "" {
 		m.layout.LogPanel.AppendLine(b)
 	}
 }
 
 // interruptedWorkBanner는 중단(재개 가능) TEMP 업무의 Idle 표시 한 줄이다 — 가장 최근
 // 것과 나머지 개수. 중단 업무가 없으면 "".
-func interruptedWorkBanner(interrupted []agent.WorkEntry) string {
+func (m *MainModel) interruptedWorkBanner(interrupted []agent.WorkEntry) string {
 	if len(interrupted) == 0 {
 		return ""
 	}
 	b := fmt.Sprintf(i18n.T("work.bannerInterrupted"), interruptedTitle(interrupted[0]))
+	if s, ok := m.loadSuspended(interrupted[0].Dir); ok {
+		b = i18n.T("resume.banner", interruptedTitle(interrupted[0]), stageLabel(s.Stage))
+	}
 	if len(interrupted) > 1 {
 		b += fmt.Sprintf(i18n.T("work.bannerInterruptedMore"), len(interrupted)-1)
 	}
@@ -794,6 +797,9 @@ func (m *MainModel) nextWork(extra string) tea.Cmd {
 		m.layout.LogPanel.AppendLine(i18n.T("work.noneActive"))
 		return nil
 	case len(active) == 1 && len(planned) == 0 && len(interrupted) == 0:
+		if cmd, ok := m.resumeSuspended(active[0].Dir, extra); ok {
+			return cmd
+		}
 		return m.startWorkStage(active[0].Dir, extra)
 	}
 	m.openWorkPicker(active, interrupted, planned)
@@ -910,6 +916,9 @@ func (m *MainModel) handleWorkPickerKey(msg tea.KeyMsg) tea.Cmd {
 		}
 		extra := strings.TrimSpace(m.layout.InputPanel.Value())
 		m.closePicker()
+		if cmd, ok := m.resumeSuspended(dir, extra); ok {
+			return cmd
+		}
 		if _, ok := agent.ResumableTempWork(dir); ok {
 			return m.resumeInterruptedWork(dir, extra)
 		}
@@ -931,6 +940,7 @@ func (m *MainModel) abandonWork(dir string) {
 		logger.LogError("WORK", fmt.Sprintf("abandon %s: %v", dir, err))
 		return
 	}
+	m.dropSuspended(dir)
 	m.emitEvent(events.EventWorkAbandoned, "", "", map[string]string{"work": filepath.Base(dir)})
 	m.layout.LogPanel.AppendLine(i18n.T("work.finishDone", filepath.Base(dir)))
 	m.refreshWorkPicker()
@@ -967,6 +977,7 @@ func (m *MainModel) completeWorkManually(dir string) bool {
 		logger.LogError("WORK", fmt.Sprintf("manual complete %s: %v", dir, err))
 		return false
 	}
+	m.dropSuspended(dir)
 	_, total := w.Progress()
 	m.emitEvent(events.EventWorkCompleted, "", "", map[string]string{
 		"work": filepath.Base(dir), "total": strconv.Itoa(total),

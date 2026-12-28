@@ -72,7 +72,7 @@ func Run(args []string, stdout, stderr io.Writer, cfg config.Config) int {
 	if err != nil {
 		fmt.Fprint(stderr, i18n.T("clean.sessionReadFail", err))
 	}
-	protect := housekeeping.NewProtectSet(root, housekeeping.ProtectPathsFromSession(s)...)
+	protect := housekeeping.NewProtectSet(root, append(housekeeping.ProtectPathsFromSession(s), housekeeping.ProtectPathsFromSuspended(root)...)...)
 
 	plan, err := housekeeping.Plan(root, ret, time.Now(), protect)
 	if err != nil {

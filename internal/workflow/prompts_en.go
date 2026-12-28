@@ -43,6 +43,11 @@ func builderTakeoverNoteEn() string {
 	return "\n[Taking over]: Another agent was implementing this work and stopped at a usage limit. The working tree may already contain its changes, so check the current state first and implement what is left. Do not revert the changes or start over."
 }
 
+// builderResumeNoteEn is the English counterpart of BuilderResumeNote.
+func builderResumeNoteEn() string {
+	return "\n[Continuing]: An earlier run of this implementation stopped midway. The working tree may already contain its changes, so check the current state first and implement what is left. Do not revert the changes or start over."
+}
+
 // verifierPromptEn is the English counterpart of VerifierPrompt (the
 // verdict contract is identical).
 func verifierPromptEn(filename string) string {

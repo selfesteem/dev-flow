@@ -269,7 +269,7 @@ func TestSessionSaveSyncsV2History(t *testing.T) {
 	for time.Now().Before(deadline) {
 		if s, f, err := config.LoadState(); err == nil && f {
 			loaded, found = s, f
-			if len(loaded.Tasks) > 0 {
+			if len(loaded.Executions) > 0 {
 				break
 			}
 		}

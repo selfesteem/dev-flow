@@ -58,6 +58,15 @@ func BuilderTakeoverNote() string {
 	return "\n[이어받기]: 다른 에이전트가 이 작업을 구현하다가 사용량 한도로 멈췄다. 작업 폴더에 이미 바뀐 파일이 있을 수 있으니 현재 상태를 먼저 확인하고, 되돌리거나 처음부터 다시 하지 말고 남은 부분을 이어서 구현하라."
 }
 
+// BuilderResumeNote tells the Builder that an earlier run of the same step
+// stopped midway, so that it continues from the changes already made.
+func BuilderResumeNote() string {
+	if CurrentPromptLang() == PromptEn {
+		return builderResumeNoteEn()
+	}
+	return "\n[이어서 진행]: 이 작업은 구현 도중 멈췄다가 다시 시작됐다. 작업 폴더에 이미 바뀐 파일이 있을 수 있으니 현재 상태를 먼저 확인하고, 되돌리거나 처음부터 다시 하지 말고 남은 부분을 이어서 구현하라."
+}
+
 // VerifierPrompt builds the Phase 3 verification prompt. It combines the
 // JSON verdict instruction with the VERIFICATION_PASSED fallback
 // instruction (Stage5 contract — a pair with ParseVerdict).

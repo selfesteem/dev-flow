@@ -213,6 +213,28 @@ func (ip *InputPanel) ShowRollbackButtons() {
 	}
 }
 
+// ShowRestoredRollbackButtons is the rollback question found again after a
+// restart. The task is not running any more, so going on comes first.
+func (ip *InputPanel) ShowRestoredRollbackButtons() {
+	ip.showButtons = true
+	ip.focusedButton = 0
+	ip.buttons = []Button{
+		{text: i18n.T("button.resume"), kind: ButtonResume, active: true},
+		{text: i18n.T("button.rollback"), kind: ButtonRollback, active: false},
+		{text: i18n.T("button.keepChanges"), kind: ButtonKeepChanges, active: false},
+	}
+}
+
+// ShowSuspendedButtons offers a stopped task at startup.
+func (ip *InputPanel) ShowSuspendedButtons() {
+	ip.showButtons = true
+	ip.focusedButton = 0
+	ip.buttons = []Button{
+		{text: i18n.T("button.resume"), kind: ButtonResume, active: true},
+		{text: i18n.T("button.workFinish"), kind: ButtonWorkFinish, active: false},
+	}
+}
+
 // ShowStallButtons는 무응답 감지 시 [계속 대기]/[강제 종료 후 재시도] 버튼이다(P2-2).
 func (ip *InputPanel) ShowStallButtons() {
 	ip.showButtons = true
