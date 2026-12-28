@@ -53,7 +53,7 @@ Presets cover Claude Code, OpenCode and Antigravity (`alt+a` or `/agents`), and 
                                        └──── retry with structured feedback ┘ (up to maxRetries)
 ```
 
-1. **Architect** turns your requirement into a JSON plan, written into a work folder (`.dev-flow/plans/{date}_{hash}_TEMP/stage1_TEMP.json`). The plan is checked against a minimal schema; invalid output is kept as `.raw.txt` and retried. Large requests are cut into stages (3–4 tasks, about 1,000 lines per run) so the builder's context stays small; the remaining stages are saved and continued later with `/next` (see [Multi-stage work](#multi-stage-work)).
+1. **Architect** turns your requirement into a JSON plan, written into a work folder (`.dev-flow/plans/{date}_{hash}_TEMP/stage1_TEMP.json`). The plan is checked against a minimal schema; invalid output is kept as `.raw.txt` and retried. Large requests are cut into stages (3–4 tasks, about 1,000 lines per run; audits and documentation are sized by reading volume, about 30 items per run) so the builder's context stays small; the remaining stages are saved and continued later with `/next` (see [Multi-stage work](#multi-stage-work)).
 2. **Human approval (HITL)**: you choose **Approve**, **Revise plan** or **Abort**. Knowledge items injected into the prompt are listed and can be toggled off one by one.
 3. **Builder** implements the plan.
 4. **Local pre-verification** (optional, `preVerify`): commands such as `go test ./...` run before the paid verifier. A failure goes straight back to the builder with the exit code and output tail.
