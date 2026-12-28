@@ -82,6 +82,10 @@ type MainModel struct {
 
 	rollbackFromQuit bool // [작업 롤백] 선택이 ctrl+c 중단에서 왔는가([변경 유지] 시 종료로 이어짐)
 
+	rollbackStage  config.Stage // stage that stopped before the rollback question ("" while it still runs)
+	builderResumed bool         // the Builder prompt says that an earlier run stopped midway
+	suspendedOffer string       // work folder of the stopped task offered at startup
+
 	updateAvailable bool // T4: 시작 확인에서 새 버전이 있다는 결과(Idle 제목 배지·재표시용)
 
 	commitDiffView        bool     // 문서 18: 로그 패널이 diff 화면으로 교체된 상태
@@ -130,36 +134,9 @@ func NewMainModel(cfg config.Config, sessionState config.SessionState) MainModel
 	}
 
 	if sessionState.Requirement != "" {
-		m.state.Requirement = sessionState.Requirement
-		m.state.Filename = sessionState.Filename
-		m.state.RetryCount = sessionState.RetryCount
-		m.state.SessionID = sessionState.SessionID
 		// 세션 복구 시 즉시 재실행하지 않는다(중복 실행 방지).
 		// Idle로 진입해 재개 확인 버튼으로 사용자 결정을 기다린다.
-		m.state.Stage = model.StageIdle
-		// Engine 단일 출처 동기화 + Stage4 이력·대기 상태 복구
-		m.wf.Requirement = sessionState.Requirement
-		m.wf.Filename = sessionState.Filename
-		m.wf.RetryCount = sessionState.RetryCount
-		m.wf.Tasks = sessionState.Tasks
-		m.wf.Steps = sessionState.Steps
-		m.wf.Executions = sessionState.Executions
-		m.wf.PendingDecision = sessionState.PendingDecision
-		if sessionState.MaxRetries > 0 {
-			m.wf.MaxRetries = sessionState.MaxRetries // 연장된 예산 복원(I4)
-		}
-		m.wf.BaseRequirement = sessionState.BaseRequirement // 피드백 재구성 기점 복원(I5)
-		m.wf.AttemptHistory = sessionState.AttemptHistory   // 재시도 이력 요약 복원
-		m.wf.Checkpoint = sessionState.Checkpoint           // 체크포인트 복원(P1-2 — 재시작 후 롤백 가능)
-		if sessionState.Knowledge != nil {
-			m.wf.Knowledge = *sessionState.Knowledge // 주입 집합·제외 목록 복원(재검색 없음)
-			m.knowledgeOffOnce = sessionState.Knowledge.Disabled
-		}
-		m.knowledgeReq = sessionState.Requirement
-		m.wf.Mode = workflow.ParseMode(sessionState.Mode) // 필드 없는 구 세션은 BUILD
-		m.wf.Attached = sessionState.AttachedPlan
-		m.wf.Work = sessionState.Work // 없으면(구 세션) 평면 기획서 흐름
-		m.wf.Fallback = workflow.RestoreAgentFallback(sessionState.AgentFallback, m.fallbackCounts())
+		m.restoreSession(sessionState)
 		m.setIdleTitle()
 
 		m.layout.LogPanel.AppendLine(i18n.T("log.sessionPrevFound"))
@@ -183,7 +160,9 @@ func NewMainModel(cfg config.Config, sessionState config.SessionState) MainModel
 				if m.wf.Checkpoint == nil {
 					m.layout.LogPanel.AppendLine(i18n.T("log.sessionPrevNoCheckpoint"))
 				}
-				m.layout.InputPanel.ShowRollbackButtons()
+				m.rollbackStage = restoredRollbackStage(sessionState.Stage)
+				m.layout.LogPanel.AppendLine(i18n.T("resume.rollbackHint", stageLabel(m.rollbackStage)))
+				m.layout.InputPanel.ShowRestoredRollbackButtons()
 				return m
 			} else {
 				m.layout.LogPanel.AppendLine(i18n.T("log.sessionPrevRetryWait"))
@@ -203,6 +182,7 @@ func NewMainModel(cfg config.Config, sessionState config.SessionState) MainModel
 	}
 
 	m.state.Stage = model.StageIdle
+	m.offerSuspended()
 	return m
 }
 
@@ -267,6 +247,8 @@ func (m *MainModel) handleButtonAction(kind layout.ButtonKind) tea.Cmd {
 		switch kind {
 		case layout.ButtonRollback, layout.ButtonKeepChanges:
 			return m.handleRollbackChoice(kind)
+		case layout.ButtonResume: // only after a restart
+			return m.resumeAt(m.stoppedStage())
 		}
 		return nil
 	}
@@ -297,6 +279,7 @@ func (m *MainModel) handleButtonAction(kind layout.ButtonKind) tea.Cmd {
 				m.layout.LogPanel.AppendLine(i18n.T("log.resumeUsageLimit", stage))
 				// 기다린 사이 한도가 풀렸을 수 있으므로 그 역할은 원래 설정부터 다시 시도한다.
 				m.wf.Fallback.ResetRole(m.pendingStageRole(stage))
+				m.builderResumed = stage == "builder"
 			} else if pendingKind == workflow.PendingCrash {
 				// 비정상 종료도 예산을 소진하지 않았으므로 연장 없이 같은 단계를 재실행한다.
 				m.layout.LogPanel.AppendLine(i18n.T("log.resumeCrashed", stage))
@@ -368,6 +351,16 @@ func (m *MainModel) handleButtonAction(kind layout.ButtonKind) tea.Cmd {
 		}
 	} else if m.state.Stage == model.StageIdle && m.layout.InputPanel.ButtonsVisible() {
 		// 세션 재개 확인 버튼(복구 세션 존재 시 Idle에서 표시)
+		if dir := m.suspendedOffer; dir != "" {
+			m.suspendedOffer = ""
+			if kind == layout.ButtonResume {
+				if cmd, ok := m.resumeSuspended(dir, ""); ok {
+					return cmd
+				}
+			}
+			m.declineSuspended(dir)
+			return nil
+		}
 		switch kind {
 		case layout.ButtonResume:
 			m.layout.InputPanel.HideButtons()
@@ -411,6 +404,15 @@ func (m *MainModel) handleButtonAction(kind layout.ButtonKind) tea.Cmd {
 
 func (m MainModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmds []tea.Cmd
+
+	if m.state.Quitting {
+		// The run killed by quitting must not count as a crash of the stage that
+		// was saved, nor start another one before the program ends.
+		switch msg.(type) {
+		case model.AgentDoneMsg, model.PreVerifyDoneMsg, model.PhaseStartMsg:
+			return m, nil
+		}
+	}
 
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
@@ -550,6 +552,12 @@ func (m MainModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if dir := m.continuingWorkDir(); dir != "" {
 					// 업무 이어가기([이어서 구현]·업무 PLAN.md 첨부·이어가기 단계의 [기획수정]) —
 					// 입력은 단계 Requirement를 대체하지 않고 [추가 지시]로 붙는다(빈 입력 허용).
+					if m.pendingWork != "" { // a new start, not [기획수정]
+						if cmd, ok := m.resumeSuspended(dir, strings.TrimSpace(value)); ok {
+							cmds = append(cmds, cmd)
+							break
+						}
+					}
 					if cmd := m.startWorkStage(dir, value); cmd != nil {
 						cmds = append(cmds, cmd)
 					}
@@ -919,6 +927,9 @@ func (m MainModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.recordRuleOutcome(true)
 					m.dropCheckpoint()      // 작업 완료 — 체크포인트 ref 정리(P1-2)
 					m.finalizePlan(verdict) // 커밋 메시지·검토가 최종 이름을 쓰도록 먼저 실행
+					// Verified: closing the window from here on goes back to the commit
+					// review, not to another verification.
+					m.saveSessionState(config.StageCommit, false)
 					curatorCmd := m.maybeStartCurator(verdict)
 					cmds = append(cmds, m.runCommitReview())
 					if curatorCmd != nil {
@@ -1146,23 +1157,8 @@ func (m MainModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case model.SessionResumeMsg:
 		// 재개는 이전 실행의 이어가기가 아니라 해당 단계의 새 실행이다.
-		m.layout.InputPanel.HideButtons()
-		m.layout.LogPanel.AppendLine(i18n.T("log.sessionResuming"))
-		m.emitEvent(events.EventSessionResumed, "", "", map[string]string{"stage": string(m.session.Stage)})
-		switch m.session.Stage {
-		case "architect":
-			cmds = append(cmds, func() tea.Msg { return model.PhaseStartMsg{Phase: model.StageArchitect} })
-		case "builder":
-			cmds = append(cmds, func() tea.Msg { return model.PhaseStartMsg{Phase: model.StageBuilder} })
-		case "hitl":
-			cmds = append(cmds, func() tea.Msg { return model.PhaseStartMsg{Phase: model.StageHITL} })
-		case "verifier":
-			cmds = append(cmds, func() tea.Msg { return model.PhaseStartMsg{Phase: model.StageVerifier} })
-		default:
-			m.layout.LogPanel.AppendLine(i18n.T("log.sessionUnknownStage", m.session.Stage))
-			m.resetWorkflow()
-			m.session = config.SessionState{}
-			m.clearSessionState()
+		if cmd := m.resumeAt(m.session.Stage); cmd != nil {
+			cmds = append(cmds, cmd)
 		}
 
 	case model.SessionDiscardMsg:
@@ -1170,7 +1166,9 @@ func (m MainModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.emitEvent(events.EventSessionDiscarded, "", "", nil)
 		if w := m.session.Work; w != nil {
 			m.discardTempWorkDir(w.Dir, i18n.T("work.discardReasonSessionInit")) // 확정 전 TEMP 업무 폴더만
+			m.dropSuspended(w.Dir)
 		}
+		m.dropCheckpoint() // the ref only; changed files stay
 		m.clearSessionState()
 		m.session = config.SessionState{}
 		m.state.Stage = model.StageIdle
@@ -1629,6 +1627,8 @@ func (m MainModel) builderPrompt() string {
 	}
 	if m.wf.Fallback.Index("builder") == workflow.TakeoverIndex {
 		req += workflow.BuilderTakeoverNote()
+	} else if m.builderResumed {
+		req += workflow.BuilderResumeNote()
 	}
 	return workflow.AppendKnowledge(req, m.knowledgeSection("builder"))
 }
@@ -1655,6 +1655,7 @@ func (m MainModel) preVerifyEnabled() bool {
 
 // enterVerifierPhase는 Builder 완료 후의 기존 Phase 3 진입 경로다.
 func (m *MainModel) enterVerifierPhase(cmds *[]tea.Cmd) {
+	m.builderResumed = false
 	m.wf.Stage = model.StageVerifier
 	m.state.Stage = model.StageVerifier
 	// 기획서 최종 리네임은 검증 통과 후(finalizePlan)로 미룬다 — 검증 실패·중단된
@@ -1668,6 +1669,8 @@ func (m *MainModel) enterVerifierPhase(cmds *[]tea.Cmd) {
 // Stage는 Builder로 유지하고 m.preVerifying 하위 상태만 켠다(P2-1).
 func (m *MainModel) startPreVerify(cmds *[]tea.Cmd) {
 	m.preVerifying = true
+	m.builderResumed = false
+	m.saveSessionState(config.StagePreVerify, false) // the Builder is done: do not repeat it after a restart
 	m.state.SpinnerActive = true
 	m.progress.Start(time.Now())
 	m.layout.SetLogTitle(i18n.T("log.preverifyTitle"), lipgloss.Color("51"))
@@ -1800,6 +1803,9 @@ func (m *MainModel) warnIdenticalFailures() {
 // startArchitectTask는 요구사항 제출(새 작업·업무 이어가기 공용)의 공통 초기화다:
 // 세션 ID·재시도 예산·Engine 동기화·태스크 시작 기록·지식 검색·세션 저장 후 Architect를 시작한다.
 func (m *MainModel) startArchitectTask(requirement, filename string) tea.Cmd {
+	if m.wf.Work != nil {
+		m.dropSuspended(m.wf.Work.Dir) // planned anew
+	}
 	m.state.Requirement = requirement
 	m.state.Filename = filename
 	m.state.SessionID = fmt.Sprintf("sess_%d", time.Now().Unix())
@@ -2194,9 +2200,16 @@ func (m *MainModel) offerRollback(fromQuit bool) bool {
 	m.layout.SetLogTitle(i18n.T("log.rollbackTitle"), lipgloss.Color("208"))
 	m.layout.InputPanel.Blur()
 	m.layout.InputPanel.ShowRollbackButtons()
+	stage := m.stoppedStage() // before the pending choice that names it is replaced
+	if fromQuit {
+		m.layout.LogPanel.AppendLine(i18n.T("resume.quitHint", stageLabel(stage)))
+	} else {
+		m.rollbackStage = stage // after ctrl+c the agent may still finish and move on
+	}
+	m.resetLimitedAgent()
 	m.wf.PendingDecision = workflow.PendingRollback
 	m.rollbackFromQuit = fromQuit
-	m.saveSessionState(pipelineStageName(m.wf.Stage), false) // 대기 상태 저장(재시작 후에도 선택 가능)
+	m.saveSessionState(stage, false) // 대기 상태 저장(재시작 후에도 선택 가능)
 	return true
 }
 
@@ -2211,6 +2224,18 @@ func (m *MainModel) handleRollbackChoice(kind layout.ButtonKind) tea.Cmd {
 		return nil
 	}
 
+	if kind == layout.ButtonKeepChanges && m.rollbackFromQuit {
+		// Quitting ends the program, not the task: keep the session (and the
+		// checkpoint) so that the next start goes on at this stage.
+		stage := m.stoppedStage()
+		m.wf.PendingDecision = ""
+		m.rollbackFromQuit = false
+		m.layout.InputPanel.HideButtons()
+		m.recordInterruptedTempWork()
+		m.saveSessionState(stage, false)
+		return m.quit()
+	}
+
 	if kind == layout.ButtonKeepChanges {
 		if err := git.DropCheckpoint(*cp); err != nil {
 			m.layout.LogPanel.AppendLine(i18n.T("log.checkpointRefDeleteFail", err))
@@ -2220,14 +2245,6 @@ func (m *MainModel) handleRollbackChoice(kind layout.ButtonKind) tea.Cmd {
 		m.wf.PendingDecision = ""
 		m.layout.InputPanel.HideButtons()
 		m.layout.LogPanel.AppendLine(i18n.T("log.rollbackKeepChanges"))
-		if m.rollbackFromQuit {
-			// 종료로 이어지는 경로는 abortPipeline을 거치지 않으므로 여기서 기록한다.
-			if m.recordInterruptedTempWork() {
-				m.notifyResumableWorkPreserved()
-			}
-			m.rollbackFromQuit = false
-			return m.quit()
-		}
 		m.abortPipeline(true)
 		return nil
 	}
@@ -2246,8 +2263,10 @@ func (m *MainModel) handleRollbackChoice(kind layout.ButtonKind) tea.Cmd {
 	}
 	m.layout.LogPanel.AppendLine(i18n.T("log.rollbackDone"))
 	// 되돌려도 .dev-flow/의 기획서는 남으므로 재개 대상으로 기록한다(문서 29).
-	if m.recordInterruptedTempWork() {
-		m.notifyResumableWorkPreserved()
+	// The Builder's work is gone, so going on means the approval of the kept plan.
+	recorded := m.recordInterruptedTempWork()
+	if suspended := m.suspendSession(config.StageHITL); recorded || suspended {
+		m.notifyResumableWorkPreserved(config.StageHITL, suspended)
 	}
 	beeep.Notify(i18n.T("log.notifyRollbackTitle"), i18n.T("log.notifyRollbackBody"), "")
 	m.clearSessionState()
@@ -2293,7 +2312,10 @@ func (m *MainModel) abortPipeline(preservePlan bool) {
 		m.discardCrashedArchitectTempPlan()
 	}
 	// 승인된 1단계 기획서가 TEMP 폴더에 남으면 재개 대상으로 기록한다(문서 29).
+	stage := m.stoppedStage()
 	resumable := preservePlan && m.recordInterruptedTempWork()
+	suspended := preservePlan && m.suspendSession(stage)
+	resumable = resumable || suspended
 	m.wf.CompleteTask(workflow.TaskAborted)
 	var abortPayload map[string]string
 	if resumable {
@@ -2313,7 +2335,7 @@ func (m *MainModel) abortPipeline(preservePlan bool) {
 	m.layout.InputPanel.Focus()
 	m.layout.LogPanel.AppendLine(i18n.T("log.workAborted"))
 	if resumable {
-		m.notifyResumableWorkPreserved()
+		m.notifyResumableWorkPreserved(stage, suspended)
 	}
 	m.showWorkBanner() // 2단계 이상 중단이면 업무는 active로 남는다
 	m.setIdleTitle()
@@ -2357,7 +2379,12 @@ func (m *MainModel) warnInterruptedRecord(err error) {
 }
 
 // notifyResumableWorkPreserved는 중단 안내 다음에 재개 안내 한 줄을 남긴다.
-func (m *MainModel) notifyResumableWorkPreserved() {
+// suspended means the stage was kept too, so the line names it.
+func (m *MainModel) notifyResumableWorkPreserved(stage config.Stage, suspended bool) {
+	if suspended {
+		m.layout.LogPanel.AppendLine(i18n.T("resume.preservedAt", stageLabel(stage)))
+		return
+	}
 	m.layout.LogPanel.AppendLine(i18n.T("work.resumablePreserved"))
 }
 
@@ -2394,7 +2421,10 @@ func (m *MainModel) abortPipelineFatal(reason string) {
 	}
 	agent.KillActiveProcess()
 	// 기획서를 보존하는 즉시 중단도 재개 대상 기록에서는 같은 취급이다(문서 29).
+	stage := m.stoppedStage()
 	resumable := m.recordInterruptedTempWork()
+	suspended := m.suspendSession(stage)
+	resumable = resumable || suspended
 	m.wf.CompleteTask(workflow.TaskFailed)
 	fatalPayload := map[string]string{"reason": "policy_rejected"}
 	if resumable {
@@ -2414,7 +2444,7 @@ func (m *MainModel) abortPipelineFatal(reason string) {
 	m.layout.InputPanel.Focus()
 	m.layout.LogPanel.AppendLine(i18n.T("log.abortPipeline", reason))
 	if resumable {
-		m.notifyResumableWorkPreserved()
+		m.notifyResumableWorkPreserved(stage, suspended)
 	}
 	m.setIdleTitle()
 	beeep.Notify(i18n.T("log.notifyAbortedTitle"), reason, "")
@@ -2461,6 +2491,9 @@ func (m *MainModel) resetWorkflow() {
 	m.fallbackRerun = false
 	m.fallbackNotice = ""
 	m.rollbackFromQuit = false
+	m.rollbackStage = ""
+	m.builderResumed = false
+	m.suspendedOffer = ""
 	m.preVerifying = false
 	m.stallActive = false
 	m.stallStage = ""
@@ -2489,19 +2522,9 @@ func (m *MainModel) clearSessionState() {
 	_ = m.sessions.Clear()
 }
 
-// saveSessionState는 세션 상태를 비동기로 저장한다. waitForPid가 true면 단계
-// 시작 직후 에이전트 프로세스가 기동되므로, PID 기록을 위해 최대 1초까지
-// 대기한다(best-effort — 스폰 실패 시 PID 0으로 저장되고 생존 검증은 생략된다).
-// 호출 시점의 Engine 값을 스냅샷으로 복사한다 — 지연 goroutine이 이후 변이
-// (재시도 피드백 누적 등)를 읽어 모순된 복구 지점을 기록하지 않도록(I1).
-func (m *MainModel) saveSessionState(stage config.Stage, waitForPid bool) {
-	sessionSaveMu.Lock()
-	sessionSaveGen++
-	gen := sessionSaveGen
-	sessionSaveMu.Unlock()
-
-	// 스냅샷은 이 함수(호출 시점, 동기)에서 확정된다 — 호출부가 go로 감싸지
-	// 않도록 계약(I3): goroutine은 PID 대기와 파일 기록만 수행한다.
+// sessionSnapshot copies the Engine state into a session at stage. The copy
+// shares no slices or maps with the Engine, so it can be written later (I1).
+func (m *MainModel) sessionSnapshot(stage config.Stage) session.Session {
 	tasks, steps, execs := m.wf.HistorySnapshot() // 깊은 복사 — goroutine 경합 방지
 	snap := session.Session{
 		Stage:           string(stage),
@@ -2543,16 +2566,48 @@ func (m *MainModel) saveSessionState(stage config.Stage, waitForPid bool) {
 		kc.Failures = append([]string(nil), k.Failures...)
 		snap.Knowledge = &kc
 	}
+	return snap
+}
+
+// saveSessionState는 세션 상태를 비동기로 저장한다. waitForPid가 true면 단계
+// 시작 직후 에이전트 프로세스가 기동되므로, PID 기록을 위해 최대 1초까지
+// 대기한다(best-effort — 스폰 실패 시 PID 0으로 저장되고 생존 검증은 생략된다).
+// 호출 시점의 Engine 값을 스냅샷으로 복사한다 — 지연 goroutine이 이후 변이
+// (재시도 피드백 누적 등)를 읽어 모순된 복구 지점을 기록하지 않도록(I1).
+func (m *MainModel) saveSessionState(stage config.Stage, waitForPid bool) {
+	sessionSaveMu.Lock()
+	sessionSaveGen++
+	gen := sessionSaveGen
+	sessionSaveMu.Unlock()
+
+	// 스냅샷은 이 함수(호출 시점, 동기)에서 확정된다 — 호출부가 go로 감싸지
+	// 않도록 계약(I3): goroutine은 PID 대기와 파일 기록만 수행한다.
+	snap := m.sessionSnapshot(stage)
 
 	pidWait := sessionPidWait // goroutine 밖에서 읽어 전역 변수 경합 방지
 	sessionSaveWG.Add(1)
 	go func() {
 		defer sessionSaveWG.Done()
+		save := func(pid int, cmdName string) {
+			sessionSaveMu.Lock()
+			defer sessionSaveMu.Unlock()
+			if gen != sessionSaveGen {
+				return // 이후 세대(저장/폐기)가 존재 — 이전 저장은 폐기(I5)
+			}
+			snap.LastPid = pid
+			snap.LastAgent = cmdName
+			if err := m.sessions.Save(snap); err != nil {
+				logger.LogError("MAIN", err.Error())
+			}
+		}
 		pid := agent.ActivePid()
 		// 실제 실행 명령을 기록한다 — 논리 이름(verifier 등)은 실제 바이너리명과
 		// 달라 /proc cmdline 매칭에 실패한다(I3).
 		cmdName := agent.ActiveCmd()
 		if waitForPid && pid == 0 {
+			// The stage first, the PID when it is known: a window closed in
+			// between must not go back to the previous stage.
+			save(0, "")
 			deadline := time.Now().Add(pidWait)
 			for time.Now().Before(deadline) && pid == 0 {
 				time.Sleep(50 * time.Millisecond)
@@ -2560,16 +2615,7 @@ func (m *MainModel) saveSessionState(stage config.Stage, waitForPid bool) {
 				cmdName = agent.ActiveCmd()
 			}
 		}
-		sessionSaveMu.Lock()
-		defer sessionSaveMu.Unlock()
-		if gen != sessionSaveGen {
-			return // 이후 세대(저장/폐기)가 존재 — 이전 저장은 폐기(I5)
-		}
-		snap.LastPid = pid
-		snap.LastAgent = cmdName
-		if err := m.sessions.Save(snap); err != nil {
-			logger.LogError("MAIN", err.Error())
-		}
+		save(pid, cmdName)
 	}()
 }
 

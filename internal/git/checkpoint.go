@@ -166,3 +166,12 @@ func removeFileQuiet(path string) error {
 	}
 	return err
 }
+
+// PinCheckpoint points the ref at the snapshot commit again. It fails when the
+// commit no longer exists.
+func PinCheckpoint(cp Checkpoint) error {
+	if _, err := runGitOutput("update-ref", cp.Ref, cp.Sha); err != nil {
+		return fmt.Errorf("checkpoint snapshot is gone (%s): %w", cp.Ref, err)
+	}
+	return nil
+}

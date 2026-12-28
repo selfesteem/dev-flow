@@ -138,6 +138,21 @@ var messagesEn = map[string]string{
 	"duration.minutes": "%.0fm",
 	"duration.justNow": "just now",
 
+	// Continuing a stopped task at its stage (mainmodel_resume.go).
+	"resume.stageApproval":   "approval",
+	"resume.stagePreVerify":  "local pre-check",
+	"resume.stageCommit":     "commit review",
+	"resume.preservedAt":     "📌 Approved plan preserved — restart dev-flow or pick it in /works to continue at the %s stage",
+	"resume.banner":          "📌 Interrupted work: %s (stopped at the %s stage) — resume it from /works",
+	"resume.offer":           "⏸ There is a stopped task: %s — [Resume] starts it at the %s stage without planning again.",
+	"resume.offerLater":      "💬 Enter your next requirement. The stopped task can be resumed from /works.",
+	"resume.continueAt":      "🔁 Resuming interrupted work — at the %s stage",
+	"resume.rollbackHint":    "   [Resume] keeps the changed files and starts at the %s stage.",
+	"resume.quitHint":        "   [Keep Changes] quits; the next start can continue at the %s stage.",
+	"resume.planMissing":     "⚠️ Cannot continue: the approved plan file (%s) is missing. Restore it and choose again, or discard the session and start over.",
+	"resume.alreadyVerified": "✅ This task already passed verification — continuing with the commit review.",
+	"resume.saveFail":        "⚠️ Could not save the stopped stage: %v",
+
 	// Interrupted TEMP work resume guidance (mainmodel.go abort paths).
 	"work.resumablePreserved": "📌 Approved plan preserved — resume it from /works",
 

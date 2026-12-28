@@ -140,8 +140,10 @@ func main() {
 	if _, err := p.Run(); err != nil {
 		logger.LogError("MAIN", err.Error())
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		waitSessionSaves()
 		os.Exit(1)
 	}
+	waitSessionSaves() // the stage saved on quitting is what the next start goes on from
 }
 
 // runStartupUpdateCheck는 시작 시 원격 최신 버전을 확인해 결과를 TUI로 보낸다.
@@ -209,7 +211,7 @@ func startupCleanup(cfg config.Config) (rep housekeeping.Report, ran bool) {
 		logger.LogError("CLEANUP", "세션 상태 읽기 실패로 자동 정리를 건너뜁니다: "+err.Error())
 		return housekeeping.Report{}, false
 	}
-	protect := housekeeping.NewProtectSet(root, housekeeping.ProtectPathsFromSession(s)...)
+	protect := housekeeping.NewProtectSet(root, append(housekeeping.ProtectPathsFromSession(s), housekeeping.ProtectPathsFromSuspended(root)...)...)
 	plan, err := housekeeping.Plan(root, cfg.Retention, now, protect)
 	if err != nil {
 		logger.LogError("CLEANUP", err.Error())

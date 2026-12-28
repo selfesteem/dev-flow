@@ -62,6 +62,10 @@ type Session struct {
 
 	// Work는 진행 중 업무 폴더 참조다(문서 29, omitempty — 없으면 평면 기획서 흐름).
 	Work *workflow.WorkRef `json:"work,omitempty"`
+
+	// OfferDismissed marks a suspended session the user chose not to continue
+	// when it was offered at startup (it stays reachable from the work list).
+	OfferDismissed bool `json:"offerDismissed,omitempty"`
 }
 
 // Repository는 세션 저장소 인터페이스다(매체 교체는 비목표 — 경계만 확보).
@@ -73,7 +77,8 @@ type Repository interface {
 
 // fileRepo는 디렉터리 하나의 JSON 파일 구현체다.
 type fileRepo struct {
-	dir string
+	dir  string
+	file string // path below dir
 }
 
 // stateFileMu는 쓰기/삭제를 직렬화한다. 동시 쓰기의 인터리브로 인한 잘린 JSON과
@@ -90,18 +95,18 @@ func NewJSONFileRepository(dir string) Repository {
 			dir = cwd
 		}
 	}
-	return &fileRepo{dir: dir}
+	return &fileRepo{dir: dir, file: StateFileName}
 }
 
 func (r *fileRepo) path() (string, error) {
 	if r.dir != "" {
-		return filepath.Join(r.dir, StateFileName), nil
+		return filepath.Join(r.dir, r.file), nil
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
 		return "", fmt.Errorf("failed to get working directory: %w", err)
 	}
-	return filepath.Join(cwd, StateFileName), nil
+	return filepath.Join(cwd, r.file), nil
 }
 
 func (r *fileRepo) Save(s Session) error {

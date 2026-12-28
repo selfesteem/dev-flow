@@ -106,3 +106,13 @@ func ProtectPathsFromSession(s session.Session) []string {
 	}
 	return paths
 }
+
+// ProtectPathsFromSuspended collects the same paths for every task that was
+// stopped and can still be continued.
+func ProtectPathsFromSuspended(root string) []string {
+	var paths []string
+	for _, s := range session.ListSuspended(root) {
+		paths = append(paths, ProtectPathsFromSession(s)...)
+	}
+	return paths
+}
