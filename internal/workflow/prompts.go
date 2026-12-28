@@ -23,7 +23,9 @@ func ArchitectPrompt(requirement string) string {
 // docs/my-dev-flow), so only the first stage goes into tasks and the rest
 // is deferred to next_stages. The Builder·Verifier prompts exclude
 // next_stages from scope (a pair of contracts).
-const architectStageScopeRule = "[작업 범위]: 한 번의 구현은 tasks 3~4개·코드 변경 약 1,000줄 이내로 잡아라. 요구사항이나 첨부 기획서가 이보다 크면 각각 빌드·테스트가 통과하는 독립 단계로 나누고, 요구사항이 구현할 단계를 지정하지 않았으면 첫 단계만 tasks에 담아라. 나머지 단계는 next_stages 배열(단계별 title과 포함 작업 요약)에 적고 summary 끝에 '전체 N단계 중 K단계'를 밝혀라. next_stages는 이번 구현·검증 대상이 아니다. 범위가 작으면 next_stages를 생략하라."
+// Audits and documentation change no code, so a line count never splits them;
+// they are sized by reading volume instead.
+const architectStageScopeRule = "[작업 범위]: 한 번의 구현은 tasks 3~4개·코드 변경 약 1,000줄 이내로 잡아라. 조사·점검·문서 작성처럼 코드 변경이 적은 작업은 줄 수 대신 읽을 분량으로 잡아, 한 단계에서 직접 읽고 판정할 대상은 약 30개·읽을 자료는 약 20만 자 이내로 하라(스크립트로 일괄 처리하고 결과만 보는 파일은 세지 않는다). 대상 분류, 후보 판정, 기존 항목 재대조, 문서 마감은 서로 다른 단계로 나누고, 단계가 8개를 넘으면 우선순위가 높은 대상부터 담고 빠진 범위를 summary에 밝혀라. 요구사항이나 첨부 기획서가 이보다 크면 각각 빌드·테스트가 통과하는 독립 단계로 나누고, 요구사항이 구현할 단계를 지정하지 않았으면 첫 단계만 tasks에 담아라. 나머지 단계는 next_stages 배열(단계별 title과 포함 작업 요약)에 적고 summary 끝에 '전체 N단계 중 K단계'를 밝혀라. next_stages는 이번 구현·검증 대상이 아니다. 범위가 작으면 next_stages를 생략하라."
 
 // BuilderPrompt builds the Phase 2 code-implementation prompt. The
 // requirement carries the original requirement plus (on retry) the latest
@@ -36,7 +38,7 @@ func BuilderPrompt(requirement string) string {
 	if CurrentPromptLang() == PromptEn {
 		return builderPromptEn(requirement)
 	}
-	return fmt.Sprintf("너는 빌더다. 첨부된 JSON 기획 파일을 읽고 소스코드로 구현하라. 코드 탐색은 grep·glob으로 위치를 좁힌 뒤 필요한 줄 범위만 읽고, 파일 전체 읽기·같은 파일 반복 재읽기·대용량 파일 통째 덤프는 피하라. 빌드와 기존 테스트 실행으로 컴파일·테스트 오류만 확인하고, 코드 리뷰나 검증용 서브에이전트(oracle, council, requesting-code-review 등)는 호출하지 마라. 독립 검증은 다음 단계에서 별도로 수행된다. 조사·검색·문서 작성 작업도 서브에이전트에 나눠 맡기지 말고 직접 순서대로 수행하며, 서브에이전트를 띄우는 스킬(deep-research, dispatching-parallel-agents, subagent-driven-development 등)은 로드하지 마라. 웹 조사는 기획서의 완료 기준을 채울 만큼만 하고, 확인한 내용은 그때그때 산출 문서에 적어라. 산출 문서가 이미 있으면 이어서 작성하라. 기획서의 next_stages는 이번 범위가 아니므로 구현하지 마라.\n[요구사항/피드백]: %s", requirement)
+	return fmt.Sprintf("너는 빌더다. 첨부된 JSON 기획 파일을 읽고 소스코드로 구현하라. 코드 탐색은 grep·glob으로 위치를 좁힌 뒤 필요한 줄 범위만 읽고, 파일 전체 읽기·같은 파일 반복 재읽기·대용량 파일 통째 덤프는 피하라. 지금까지의 대화 전체가 호출할 때마다 다시 전송되므로 출력을 작게 유지하라. 큰 문서는 목차(제목 줄)를 먼저 뽑아 필요한 절만 읽고, 여러 항목의 대조·집계는 스크립트로 처리해 불일치만 출력하며, 긴 결과는 저장소 밖 임시 파일에 저장하고 건수와 일부만 출력하라. 서로 독립적인 조회는 한 번에 묶어 실행하라. 조사·점검 작업은 항목을 판정할 때마다 결과와 근거(파일:줄)를 산출 문서에 바로 적어, 대화가 요약되어도 이어서 할 수 있게 하라. 빌드와 기존 테스트 실행으로 컴파일·테스트 오류만 확인하고, 코드 리뷰나 검증용 서브에이전트(oracle, council, requesting-code-review 등)는 호출하지 마라. 독립 검증은 다음 단계에서 별도로 수행된다. 조사·검색·문서 작성 작업도 서브에이전트에 나눠 맡기지 말고 직접 순서대로 수행하며, 서브에이전트를 띄우는 스킬(deep-research, dispatching-parallel-agents, subagent-driven-development 등)은 로드하지 마라. 웹 조사는 기획서의 완료 기준을 채울 만큼만 하고, 확인한 내용은 그때그때 산출 문서에 적어라. 산출 문서가 이미 있으면 이어서 작성하라. 기획서의 next_stages는 이번 범위가 아니므로 구현하지 마라.\n[요구사항/피드백]: %s", requirement)
 }
 
 // BuilderPlanFileHint is the plan-path hint appended right after the
